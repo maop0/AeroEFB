@@ -50,6 +50,7 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 
 | 来源 | 行为 |
 |---|---|
+| MSFS AVIONICS | 通过请求编号匹配到的航电应答，优先于游戏 EFB 和导入计划。未验证 iniBuilds A330 是否应答 |
 | MSFS EFB · LIVE | 读取 Community 模块收到的游戏 EFB 航路变更 |
 | MSFS EFB · PLN | 读取当前活动计划之后导出的 AeroEFB.PLN，要求起降机场与活动计划相同 |
 | MSFS PLN | 通过 SimConnect 获取活动计划文件路径，读取可访问的本地 XML PLN |
@@ -67,29 +68,30 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 
 ### iniBuilds A330 机载数据
 
+Windows 通过 SimConnect 读取 INI 和 FMGS 变量。起降和备降机场代码分别由机型的两组十进制字符编码解出。TMPY、HOLD 和下降顶点、减速点的内部序号独立于游戏计划。航电可能仅提供部分变量。进入等待、编辑临时计划或机载机场与地图机场不一致时，暂停自动过点推算。
+
+**机载航路请求**使用单独的 Community 插件 `aeroefb-avionics`。游戏 EFB 的 JS 环境负责运行插件，不要求 MCDU 出现在画面里。插件安装时注册通信监听器，收到 Bridge 请求后调用微软 [FlightPlanRouteManager.requestAvionicsRoute](https://microsoft.github.io/msfs-avionics-mirror/2024/docs/api/%40microsoft/msfs-sdk/classes/FlightPlanRouteManager/)，仅转发同一请求编号的应答。通过 [CommBus](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/javascript/communication-api/) 返回 SimConnect。没有发送、保存或修改航路的操作。
+
+**如何验证** 在启动模拟器前，把 `dist/aeroefb-avionics` 放入 Community 目录。进入 A330，在 MCDU 插入一个游戏 EFB 计划中没有的中间航点。无需把计划同步给游戏 EFB。打开[仅航电应答的接口](http://127.0.0.1:8380/api/v1/avionics/route)，核对 `legs` 中是否出现该点。可用下面最后一条命令替换机场和点名进行联调。
+
+```powershell
+npm --prefix avionics-module ci --ignore-scripts
+npm --prefix avionics-module run build
+npm --prefix avionics-module test
+node tests/live.mjs 8380 VHHH RJAA TEGUB
+```
+
+只有 `MSFS AVIONICS` 表示收到航电返回的航路。展开“航电返回的航路段”可对照机载应答和本地导航库展开后的地图。微软接口向所有航电监听器发出请求，不标明应答厂商，也不保证包含全部 F-PLN 航段、直飞、限制、临时计划和活动航点。已知机载机场与应答不符时 Bridge 拒绝该应答。即便收到同机场对的应答，仍需用仅在 MCDU 修改的航点实测。若插件未连接、机型无应答或响应过期，地图可继续显示标明其他来源的计划，独立航电接口不会返回这些计划。
+
 机载区通过 [SimConnect](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_addtodatadefinition/) 读取 A330 的航段序号、机载计划距离、FCU 窗口、管理指示和 ILS 调谐。ILS 频率不能证明已截获航向道或下滑道。Bridge 只读，不向飞机发送按键。
 
 已在 A330-300 RR 地面航班上核对管理航向和选择航向，以及从跑道起始航段直飞离场中的航点。对具备起降跑道、SID、ILS 末段且已完整解析的 EFB 计划，Bridge 用末段序号变化推算跳过的点数，再用机载下一高度限制距离与沿程距离进行交叉校验。显示直飞还要求机载页面提供 DIR 操作迹象。推算成功时显示 `DIR EST` 和虚线，原始航路保留。切换页面、航段不连续、缺少限制或序号不一致都可能令推算不可用。选择航向时隐藏推算目标。
 
 首次识别直飞后，在内部航段序号、末段索引、高度限制序号和距离仍吻合时，切换 MCDU 页面可保留直飞提示。管理模式下若无法确认 FMGS 目标，空中地速达到 40 kt 后可用航迹推算。初次定位需要航向与唯一航段相符，横向距离不超过 0.75 NM。飞机接近目标后飞离，且朝下一点靠近，才顺序前移。暂停时冻结航迹过点。航迹推算无法表达等待、RF 弧和复飞。
 
-同一对机场的模拟器计划更新时，两端显示跑道、SID、STAR、进近和过渡点的变化。机载跑道航向或进近类型持续变化时，提示核对并暂停航点推算。只改 MCDU 程序且这些特征不变时，仍可能漏报。程序名来自计划，需在游戏 EFB 中同步修改。
+同一对机场的模拟器计划更新时，两端显示跑道、SID、STAR、进近和过渡点的变化。机载跑道航向或进近类型持续变化时，提示核对并暂停航点推算。只改 MCDU 程序且这些特征不变时，若飞机没有返回新程序名，仍可能漏报。
 
 LOC 和 G/S 独立显示模拟器 AP 的预位、截获或未知。Bridge 校验 NAV1 与机载调谐频率，并在确认截获时检查信号和台站能力。标准 AP 变量可能与机型自定义 FMA 不同步。尚未在 A330 空中对照过点和截获，不能用这些提示代替驾驶舱仪表。
-
-### 可选的 MCDU 航点抄录
-
-此机型尚无完整自动 F-PLN 接口。可以在没有游戏 EFB 计划时独立读取截图中的航点。先启动 Bridge 并进入 A330 驾驶舱，在 Windows 发布目录运行下列命令。需要 Windows 英语（美国）OCR 组件。
-
-```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File .\Read-Mcdu.ps1 -Map
-```
-
-1. 用 Win+Shift+S 截取 F-PLN 左侧航点列。在工具中按回车读取这张剪贴板图片，或按 T 手输一页。核对并更正整页文字，删除表头、航路名和限制，断点输入 `?`。屏幕图像只在本机内存处理。
-2. 逐页保留至少两个重叠航点，工具会合并首尾重叠，无法匹配会插入断点。按 Y 确认后，Bridge 才会向本机网页和已配对设备发送抄录。按 C 清空，按 Q 退出。修改已有航路前先清空并重新抄录。
-3. `-Map` 需要首尾为四位机场代码，中间为五位航点，例如 `VHHH TEGUB ELGAR RJAA`（仅为输入格式示例）。通过模拟器导航库查坐标。遇到未解析、非五位或重名不明确的航点时留空断开。仅当缺少模拟器计划，或仅有同一起降机场时启用抄录地图。省略 `-Map` 只显示文字。
-
-确认过的标识符保存在 `%LOCALAPPDATA%\AeroEFB\mcdu.txt`，十分钟后停止显示，文件保留到清空或覆盖。重连后需重新确认。抄录无法自动感知后续修改，不提供飞机内部航段、约束或程序名。OCR 自测可在上述命令中把 `-Map` 换成 `-SelfTest`。
 
 ### iPad 操作
 

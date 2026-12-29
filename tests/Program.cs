@@ -144,7 +144,8 @@ var decoded = SimSession.Decode(bytes, false, frame.Aircraft, null);
 Check(decoded is { Speed.VerticalFpm: -1500, Speed.Mach: .82, Environment.TemperatureC: -51, OnGround: true }, "SimVars");
 Check(SimSession.Decode(bytes[..32], false, frame.Aircraft, null) == null, "short SimConnect packet");
 var airbus = new Aircraft("A330-300 (RR)", "TEST");
-double[] readings = [0,3,1796.719,0,1,1,75,0,0,1,10930,1,0,0,1,67.371,321.553,0,0,0,4,9,5,6,3,12,8000];
+double[] readings = [0,3,1796.719,0,1,1,75,0,0,1,10930,1,0,0,1,67.371,321.553,0,0,0,4,9,5,6,3,12,8000,
+    0,0,0,0,0,0,0,0,34,44];
 var instrumentBytes = MemoryMarshal.AsBytes(readings.AsSpan());
 var managed = IniA330.Decode(airbus, instrumentBytes)!;
 Check(managed is { Managed: true, SelectedDegrees: null, IlsMhz: 109.3, AutoTune: true }, "A330 ILS and dashed heading");
@@ -235,45 +236,106 @@ radio[1]=0;
 Check(Guidance() is {Localizer:"unknown",Glideslope:"unknown"},"signal lost");
 radio[0]=110.1;
 Check(Guidance()==null,"reject mismatched receiver");
-var transcription = Path.GetTempFileName();
-try
+Check(IniA330.AirportCode(8672,7272)=="VHHH" && IniA330.AirportCode(8274,6565)=="RJAA" &&
+    IniA330.AirportCode(0,0)==null && IniA330.AirportCode(8640,7272)==null,"decode aircraft airport pairs");
+var observed = managed with { DepartureIcao="VHHH", ArrivalIcao="RJAA" };
+Check(new A330Tracker().Update(reference,ground with {Avionics=observed},time)==null,"suppress estimates from foreign EFB");
+Check(new A330Tracker().Update(reference,ground with {Avionics=managed with {TemporaryPlan=true}},time)==null,
+      "ignore uninserted edits");
+var routeState = new FlightState(new(),clock);
+var link = new AvionicsLink(0, routeState, new Airports(new(Demo:true)));
+var original = reference with { Origin="VHHH", Destination="RJAA" };
+routeState.SetPlan(original,true);
+routeState.Publish(ground with {Avionics=observed});
+Check(routeState.Read().Report==null,"EFB never fills native-only route endpoint");
+string? correlation = null;
+bool Capture(byte[] bytes)
 {
-    var reader = new McduReader(transcription);
-    Thread.Sleep(25);
-    File.WriteAllText(transcription,"@MAP VHHH TEGUB ? ELGAR RJAA");
-    Check(reader.Read() is ["VHHH","TEGUB","?","ELGAR","RJAA"] && reader.Map,"independent F-PLN identifiers");
-    reader.Reset();
-    Check(reader.Read()==null,"no prior flight transcription");
-    reader.Reset();
-    File.WriteAllText(transcription,"TEGUB <script>");
-    Check(reader.Read()==null,"reject non-ident text");
+    using var doc = JsonDocument.Parse(bytes.AsMemory(0,bytes.Length-1));
+    correlation = doc.RootElement.GetProperty("token").GetString();
+    return true;
 }
-finally { File.Delete(transcription); }
-
-var mcduData = McduReader.Route(["VHHH","TEGUB","?","ELGAR","RJAA"])!;
-Check(mcduData.Legs.Select(l=>l.Kind).SequenceEqual("AW?WA") && McduReader.Route(["VHHH","TEGUB"])==null,
-    "MCDU route needs airports and explicit gaps");
-var located = mcduData with { Legs=mcduData.Legs.Select((l,i)=>l.Kind=='?' ? l : l with { Location=new(22+i,114+i) }).ToArray() };
-var ocrPlan = new RouteFacilities(0).Build(located,null,null);
-Check(ocrPlan.Waypoints is [{Ident:"VHHH"},{Ident:"TEGUB"},{Ident:"ELGAR",BreakBefore:true},{Ident:"RJAA"}],
-      "never connect across unknown OCR rows");
-var independent = new FlightState(new(),clock);
-independent.SetMcduPlan(ocrPlan);
-Check(independent.Read().Plan == ocrPlan,"show independent route without EFB");
-independent.SetPlan(reference,true);
-Check(independent.Read().Plan == reference,"never replace complete EFB plan with OCR");
-independent.SetPlan(ocrPlan with {EndpointsOnly=true, Source="MSFS PLN"},true);
-Check(independent.Read().Plan == ocrPlan,"matching airport-only plan accepts MCDU route");
-independent.Invalidate("disconnected");
-Check(independent.Read().Plan == null,"clear MCDU plan on disconnect");
-
-if (args is ["--replay",var snapshotPath])
+byte[] CommBusPacket(ReadOnlySpan<byte> payload, uint part=0, uint count=1)
+{
+    var packet = new byte[33+payload.Length];
+    var words = MemoryMarshal.Cast<byte,uint>(packet.AsSpan(0,32));
+    words[0]=(uint)packet.Length; words[2]=43; words[5]=part; words[6]=count; words[7]=CommBusMessage.EventId;
+    payload.CopyTo(packet.AsSpan(32));
+    return packet;
+}
+var response = new {origin="VHHH", destination="RJAA", dep="7C", arr="34L", cruise=35000,
+    legs=new[]{new {ident="TEGUB",lat=22.4,lon=114.1},new {ident="CUST",lat=23.0,lon=114.8}}};
+byte[] Reply(string? token,object data) => JsonSerializer.SerializeToUtf8Bytes(new {token,state="reply",route=data});
+link.Tick(observed,true,100,Capture);
+Check(correlation==null,"no request while JS paused");
+link.Tick(observed,false,101,Capture);
+Check(correlation?.Length==32,"issued independent route query");
+link.Receive(CommBusPacket(Reply("stale",response)),observed,130);
+Check(routeState.Read().Plan==original && link.Status=="waiting","ignore old reply");
+void ReceiveRoute(long now)
+{
+    var bytes=Reply(correlation,response);
+    link.Receive(CommBusPacket(bytes.AsSpan(0,60),0,2),observed,now);
+    link.Receive(CommBusPacket(bytes.AsSpan(60),1,2),observed,now+1);
+    link.Tick(observed,false,now+2,Capture);
+}
+ReceiveRoute(155);
+Check(routeState.Read().Report is {Origin:"VHHH",Destination:"RJAA",Legs:[{Ident:"TEGUB"},{Ident:"CUST"}]},
+    "native-only report retains original legs");
+Check(routeState.Read().Plan is { Source:"MSFS AVIONICS", DepartureRunway:"07C", Cruise:"35000",
+    ReportedLegs:["TEGUB","CUST"], Waypoints.Length:4 },"fragmented avionics reply takes priority");
+long routeRevision=routeState.Read().Status.PlanRevision;
+routeState.SetPlan(original with {Sid="EFBCHG"},true);
+link.Tick(observed,false,7200,Capture);
+ReceiveRoute(7250);
+Check(routeState.Read().Status.PlanRevision==routeRevision,"EFB updates and duplicate replies do not reset aircraft route");
+link.Tick(observed,false,14300,Capture);
+link.Receive(CommBusPacket(Reply(correlation,response with {destination="ZBAA"})),observed,14310);
+Check(link.Status=="mismatch" && routeState.Read().Plan?.Sid=="EFBCHG","reject wrong aircraft route and restore labelled EFB");
+Check(routeState.Read().Report==null,"discard raw report on mismatch");
+link.Reset();
+link.Tick(observed,false,16000,Capture);
+link.Receive(CommBusPacket(JsonSerializer.SerializeToUtf8Bytes(new {token=correlation,state="requested"})),observed,16100);
+link.Tick(observed,false,22001,Capture);
+Check(link.Status=="noReply","distinguish aircraft not answering from missing plugin");
+link.Tick(observed,false,38000,Capture);
+link.Tick(observed,false,44001,Capture);
+Check(link.Status=="noPlugin","plugin timeout");
+link.Reset();
+link.Tick(observed,false,50000,Capture);
+ReceiveRoute(50001);
+link.Tick(observed,false,69000,Capture);
+Check(routeState.Read().Plan?.Source==original.Source,"expired native plan cannot persist");
+var details = AvionicsRoute.Decode(JsonSerializer.SerializeToElement(new {
+    origin="VHHH", destination="RJAA",sid="ADLA1T",star="RUTASE",approach="ILS",runway="34L",via="ELGAR",
+    legs=new[]{new {ident="TEGUB",kind="W",region="VH"},new {ident="PPOS",kind="?",region=""}}
+}));
+Check(details is { Procedures.Sid:"ADLA1T", Procedures.Star:"RUTASE", Procedures.ApproachTransition:"ELGAR",
+    Procedures.ApproachRunway:"34L", Legs:[{Kind:'W',Region:"VH"},{Kind:'?'}] },"aircraft procedure and facility identifiers");
+var assembler = new CommBusMessage();
+Check(assembler.Append(CommBusPacket("late"u8,1,2))==null &&
+      assembler.Append(CommBusPacket("lost"u8,0,3))==null &&
+      assembler.Append(CommBusPacket("last"u8,2,3))==null,"discard out of order fragments");
+if (args is ["--replay",var snapshotPath, ..])
 {
     var saved = JsonSerializer.Deserialize<FlightPlan>(File.ReadAllText(snapshotPath), JsonSerializerOptions.Web)!;
     var replay = ground with {Position=new(22+18/60d+39.7344/3600,113+53/60d+53.5995/3600,0,0,0),
         Avionics=managed with { RnavFirst=45,RnavLast=46,RestrictionIndex=39,RestrictionDistanceNm=1733.288 } };
     Check(new A330Tracker().Update(saved,replay,time) is {Ident:"TEGUB",Method:"DIR EST",DistanceNm: >11.6 and <11.7},
           "recorded VHHH–RJAA DIR TO TEGUB");
+    if (args.Length == 3)
+    {
+        var snapshot=File.ReadLines(args[2]).Where(line=>line.StartsWith("INI_") || line.StartsWith("FMGS_"))
+            .Select(line=>line.Split('=',2)).Where(parts=>parts.Length==2)
+            .ToDictionary(parts=>parts[0],parts=>parts[1]);
+        var raw=IniA330.Variables.Select(name=>name=="AUTOPILOT HEADING LOCK DIR" ? 0d :
+            double.Parse(snapshot[name],System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var actual=IniA330.Decode(airbus,MemoryMarshal.AsBytes(raw.AsSpan()));
+        Check(actual is { DepartureIcao:"VHHH", ArrivalIcao:"RJAA", AlternateIcao:null,TemporaryPlan:false,
+            HoldActive:false, TopOfDescentIndex:34,DecelerationIndex:44 },"recorded FMGS data without EFB");
+        Check(new A330Tracker().Update(saved,replay with {Avionics=actual},time) is {Ident:"TEGUB",Method:"DIR EST"},
+              "recorded post-DIR local variables");
+    }
 }
 var fixture = new FlightState(new(), clock);
 var session = new SimSession(0, fixture, new Airports(new()));

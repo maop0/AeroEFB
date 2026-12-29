@@ -28,6 +28,9 @@ static class Native
         uint obj, uint period, uint flags = 0, uint origin = 0, uint interval = 0, uint limit = 0);
     [DllImport(Library)] public static extern int SimConnect_SubscribeToSystemEvent(nint sim, uint id, string name);
     [DllImport(Library)] public static extern int SimConnect_RequestSystemState(nint sim, uint request, string name);
+    [DllImport(Library)] public static extern int SimConnect_SubscribeToCommBusEvent(nint sim, uint eventId, string eventName);
+    [DllImport(Library)] public static extern int SimConnect_CallCommBusEvent(nint sim, string eventName,
+        uint broadcastTo, uint size, byte[] data);
     [DllImport(Library)] public static extern int SimConnect_AddToFacilityDefinition(nint sim, uint definition, string name);
     [DllImport(Library)] public static extern int SimConnect_RequestFacilityData(nint sim, uint definition, uint request,
         string icao, string region);

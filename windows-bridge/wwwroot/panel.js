@@ -228,10 +228,19 @@ function render() {
   $("#leg").hidden=!!a && !nav;
   if (a) {
     $("#provider").textContent=a.source;
+    const routeState = {
+      waiting:"等待连接", connected:"插件已连接", requested:"等待机载应答",
+      resolving:"正在解析机载航点", received:"已收到航电航路", partial:"应答仅含部分可定位航点",
+      noPlugin:"插件未连接", notReady:"请求接口未就绪", noReply:"未收到机载应答",
+      unsupported:"接口不可用", invalid:"无效应答", mismatch:"与机载机场不符",
+      empty:"应答无航路", expired:"应答已过期", unresolved:"机场解析失败", temporary:"临时计划待确认"
+    }[a.routeState] ?? "未知";
+    const endpoints = a.departureIcao || a.arrivalIcao ?
+      (a.departureIcao??"—")+" → "+(a.arrivalIcao??"—")+" · " : "";
+    $("#mcdu").textContent="航电 · "+endpoints+routeState+(a.holdActive?" · HOLD":"");
     const mode = value => ({armed:"预位", captured:"截获"})[value] ?? "未知";
     $("#guidance").textContent="模拟器 AP · LOC "+mode(a.guidance?.localizer)+" / G/S "+mode(a.guidance?.glideslope);
     $("#check-procedures").textContent=a.checkProcedures?"机载跑道航向或进近类型变化，请核对程序":"";
-    $("#mcdu").textContent=a.mcduFixes?.length?"MCDU 抄录 · "+a.mcduFixes.join(" → "):"";
     $("#fcu").textContent=a.selector+" "+(a.selectedDegrees==null?"---":d(a.selectedDegrees)+"°")+
       (a.managed?"  ·  管理 ●":a.dashed?"":"  ·  选择");
     $("#ils").textContent="ILS  "+(a.ilsMhz==null?"—":a.ilsMhz.toFixed(2)+" MHz"+(a.autoTune?"  AUTO":""));
@@ -258,6 +267,10 @@ function route(value) {
   $("#route").textContent=plan ? plan.origin+" → "+plan.destination : "等待航路";
   $("#changes").textContent=plan?.procedureChanges?.length?"计划变化 · "+plan.procedureChanges.join(" · "):"";
   $("#procedures").textContent=plan ? [plan.sid,plan.star,plan.approach,plan.waypoints.length+" 点"].filter(Boolean).join(" · ") : "";
+  const reported=plan?.reportedLegs;
+  $("#reported").hidden=!reported;
+  $("#reported summary").textContent=reported ? "航电返回的航路段 · "+reported.length : "";
+  $("#reported div").textContent=reported?.join(" → ") || "未返回中间航点";
   $("ol").replaceChildren(...(plan?.waypoints||[]).map((f,i,all)=>{
     const row=document.createElement("li");
     const runway = i===0 ? plan.departureRunway : i===all.length-1 ? plan.arrivalRunway : null;

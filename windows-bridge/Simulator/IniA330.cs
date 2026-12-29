@@ -11,8 +11,15 @@ record Avionics(int From, int To, double? PlanDistanceNm, string Selector, bool 
 {
     public string Source => "iniBuilds A330";
     public bool HasFullPlan => false;
+    public string RouteState { get; init; } = "waiting";
+    public string? DepartureIcao { get; init; }
+    public string? ArrivalIcao { get; init; }
+    public string? AlternateIcao { get; init; }
+    public bool TemporaryPlan { get; init; }
+    public bool HoldActive { get; init; }
+    public int TopOfDescentIndex { get; init; }
+    public int DecelerationIndex { get; init; }
     public ApproachGuidance? Guidance { get; init; }
-    public string[]? McduFixes { get; init; }
     public bool CheckProcedures { get; init; }
 }
 
@@ -29,11 +36,24 @@ static class IniA330
         "INI_DEP_RUNWAY_HDG", "INI_ARR_RUNWAY_HDG", "INI_FMC_LEGS_INTDIR_ACT",
         "INI_DIR_TO_COURSE", "INI_DIR_TO_ACT_CRS", "INI_FMC_PAGE1",
         "INI_FMC_PAGE1_PREV", "INI_RNAV_IDX_FIRST", "INI_RNAV_IDX_LAST", "INI_REST_WPT_ALT_IDX",
-        "INI_REST_WPT_ALT_DIST", "INI_REST_WPT_ALT"
+        "INI_REST_WPT_ALT_DIST", "INI_REST_WPT_ALT",
+        "INI_DEP_ICAO_EFB", "INI_DEP_ICAO2_EFB", "INI_ARR_ICAO_EFB", "INI_ARR_ICAO2_EFB",
+        "INI_ALTN_ICAO_EFB", "INI_ALTN_ICAO2_EFB", "FMGS_TMPY_ACTIVE", "FMGS_HOLD_ACTIVE",
+        "FMGS_VNAV_TD_IDX", "FMGS_VNAV_DECEL_IDX"
     ];
 
     public static bool Supports(Aircraft aircraft) =>
         aircraft.Title.StartsWith("A330-", StringComparison.OrdinalIgnoreCase);
+
+    // Each A330 LVar packs two ASCII character codes as decimal pairs, e.g. 8672 = VH.
+    internal static string? AirportCode(double high, double low)
+    {
+        if (high is < 4848 or > 9090 || low is < 4848 or > 9090 ||
+            high != Math.Truncate(high) || low != Math.Truncate(low)) return null;
+        string code = new([(char)((int)high/100), (char)((int)high%100), (char)((int)low/100), (char)((int)low%100)]);
+        return code.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c)) && char.IsAsciiLetterUpper(code[0])
+            ? code : null;
+    }
 
     public static Avionics? Decode(Aircraft aircraft, ReadOnlySpan<byte> payload)
     {
@@ -47,7 +67,11 @@ static class IniA330
             (int)v[7], (int)v[8], (int)v[9], v[10] is >= 10800 and < 11200 ? v[10] / 100 : null,
             v[11] == 1, v[12], v[13], (int)v[14], Course(v[15]), Course(v[16]),
             (int)v[17], v[18], v[19], (int)v[20], (int)v[21], (int)v[22], (int)v[23],
-            (int)v[24], v[25], v[26]);
+            (int)v[24], v[25], v[26]) {
+                DepartureIcao = AirportCode(v[27],v[28]), ArrivalIcao = AirportCode(v[29],v[30]),
+                AlternateIcao = AirportCode(v[31],v[32]), TemporaryPlan = v[33] == 1, HoldActive = v[34] == 1,
+                TopOfDescentIndex = (int)v[35], DecelerationIndex = (int)v[36]
+            };
     }
 
     // Observed A330 convention for a runway-to-runway plan with an ILS final.
@@ -56,7 +80,8 @@ static class IniA330
     public static (int Index, string Method)? Estimate(FlightPlan plan, Sample s, Avionics a, bool confirmedDirect = false)
     {
         var fixes = plan.Waypoints;
-        if (!a.Managed || !plan.Source.StartsWith("MSFS EFB", StringComparison.Ordinal) ||
+        if (!a.Managed || a.TemporaryPlan || a.HoldActive ||
+            !(plan.Source.StartsWith("MSFS EFB", StringComparison.Ordinal) || plan.Source == AvionicsRoute.Source) ||
             fixes.Length < 7 || plan.Unresolved is { Length: > 0 } || plan.Sid == null ||
             plan.Approach?.StartsWith("ILS ", StringComparison.Ordinal) != true ||
             fixes[1].Ident != "RW" + plan.DepartureRunway || fixes[^2].Ident != "RW" + plan.ArrivalRunway ||

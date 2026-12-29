@@ -180,6 +180,11 @@ struct FlightDeck: View {
             if let a = plane?.avionics {
                 Section("机载数据 · \(a.source)") {
                     Text(a.fcu).foregroundStyle(.cyan).bold()
+                    Text("航电 · " + a.routeLabel)
+                    if a.departureIcao != nil || a.arrivalIcao != nil {
+                        Text("\(a.departureIcao ?? "—") → \(a.arrivalIcao ?? "—")")
+                    }
+                    if a.holdActive == true { Text("HOLD").foregroundStyle(.orange) }
                     if let n = plane?.navigation {
                         Text("\(n.method == "DIR EST" ? "直飞目标" : "下一航点")   \(n.ident) · \(n.method == "TRACK EST" ? "航迹推算" : "推算")")
                             .foregroundStyle(.pink)
@@ -190,9 +195,6 @@ struct FlightDeck: View {
                     Text(a.approachModes)
                     if a.checkProcedures == true {
                         Text("机载跑道航向或进近类型变化，请核对程序").foregroundStyle(.orange)
-                    }
-                    if let fixes = a.mcduFixes {
-                        Text("MCDU 抄录 · " + fixes.joined(separator: " → ")).foregroundStyle(.cyan)
                     }
                     Text("FMGS 序号   \(a.from) → \(a.to)")
                     if let distance = a.planDistanceNm {
@@ -208,6 +210,11 @@ struct FlightDeck: View {
                     if let sid = route.sid { Text("离场   \(sid)") }
                     if let star = route.star { Text("到达   \(star)") }
                     if let approach = route.approach { Text("进近   \(approach)") }
+                    if let legs = route.reportedLegs {
+                        DisclosureGroup("航电返回的航路段 · \(legs.count)") {
+                            Text(legs.isEmpty ? "未返回中间航点" : legs.joined(separator: " → "))
+                        }
+                    }
                     if let changes = route.procedureChanges, !changes.isEmpty {
                         Text("计划变化 · " + changes.joined(separator: " · ")).foregroundStyle(.orange)
                     }

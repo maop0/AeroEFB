@@ -69,16 +69,12 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
     const uint Guidance = 6;
     byte[]? guidanceData;
     long lastGuidance;
-    readonly McduReader mcdu = new();
     long lastInstruments;
     bool requestedInstruments;
     Aircraft aircraft = new("MSFS 2024", "");
     long lastResponse = Environment.TickCount64, lastCheck, lastPublish;
     readonly RouteFacilities routes = new(sim);
-    const uint McduRequest = 0x60000000;
-    readonly RouteFacilities mcduFacilities = new(sim, McduRequest);
-    FlightPlans.PlnData? pendingMcdu;
-    string[]? mapped;
+    readonly AvionicsLink link = new(sim, state, airports);
     readonly RouteFiles files = new(RouteFiles.DefaultRoot);
     RouteFiles.Version? lastFile;
     long lastPlanCheck;
@@ -104,6 +100,7 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
         Check(SimConnect_SubscribeToSystemEvent(sim, ClearEvent, "FlightPlanDeactivated"));
         airports.Configure(sim);
         routes.Configure();
+        link.Subscribe();
     }
 
     // SimConnect owns the receive buffer. Consume it synchronously before the next dispatch.
@@ -178,9 +175,9 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                     var identity = new Aircraft(Text(payload[..128]), Text(payload[128..160]));
                     if (aircraft != identity)
                     {
+                        link.Reset();
                         avionics = null;
                         guidanceData = null;
-                        mcdu.Reset();
                     }
                     aircraft = identity;
                     gpsNext = Text(payload[160..192]);
@@ -189,7 +186,8 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                         requestedInstruments = true;
                         foreach (var name in IniA330.Variables)
                         {
-                            bool local = name.StartsWith("INI_", StringComparison.Ordinal);
+                            bool local = name.StartsWith("INI_", StringComparison.Ordinal) ||
+                                name.StartsWith("FMGS_", StringComparison.Ordinal);
                             Check(SimConnect_AddToDataDefinition(sim, Instruments, local ? "L:" + name : name,
                                 local ? "number" : "degrees"));
                         }
@@ -223,25 +221,24 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                     }
                     if (camera is 0 or 10 or 11 or 12 or 13 or 19 or 30 or 31 or 32 or 33 or 35)
                     {
-                        mcdu.Reset();
-                        UpdateMcdu(null);
+                        link.Reset();
                         state.Invalidate("menu", true);
                     }
                     else if (frame.Position.IndicatedFt < -10000 || !frame.Position.Valid)
                     {
-                        UpdateMcdu(null);
+                        link.Reset();
                         state.Invalidate("waiting", true);
                     }
                     else
                     {
                         var instruments = lastResponse - lastInstruments < 3000 ? avionics : null;
+                        link.Tick(instruments, paused, lastResponse);
                         if (instruments != null)
                             instruments = instruments with {
+                                RouteState = link.Status,
                                 Guidance = lastResponse - lastGuidance < 2000
-                                    ? ApproachGuidance.Decode(guidanceData, instruments.IlsMhz) : null,
-                                McduFixes = mcdu.Read()
+                                    ? ApproachGuidance.Decode(guidanceData, instruments.IlsMhz) : null
                             };
-                        UpdateMcdu(mcdu.Map ? instruments?.McduFixes : null);
                         state.Publish(frame with { Avionics = instruments });
                     }
                 }
@@ -251,34 +248,15 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                 if (words[3] == SimState) Running(words[4] != 0);
                 if (words[3] == PlanPath) LoadPlan(Text(data[24..]));
                 break;
+            case 43 when running: // SIMCONNECT_RECV_ID_COMM_BUS in SDK 1.8.3
+                link.Receive(data,avionics,Environment.TickCount64);
+                break;
             case FacilityData or FacilityEnd when data.Length >= 16:
-                if (words[3] >= McduRequest) mcduFacilities.Receive(words[3], id == FacilityEnd, data);
+                if (words[3] >= AvionicsLink.FirstFacility) link.Facility(words[3], id == FacilityEnd, data);
                 else if (words[3] >= RouteFacilities.FirstRequest) routes.Receive(words[3], id == FacilityEnd, data);
                 else airports.Receive(words[3], id == FacilityEnd, data);
                 break;
         }
-    }
-
-    // Use the same facility definitions but a separate request range and lookup cache.
-    void UpdateMcdu(string[]? ids)
-    {
-        if (!(mapped ?? []).SequenceEqual(ids ?? []))
-        {
-            mapped = ids;
-            state.SetMcduPlan(null);
-            mcduFacilities.Reset();
-            pendingMcdu = ids == null ? null : McduReader.Route(ids);
-            if (pendingMcdu != null) mcduFacilities.Begin(pendingMcdu);
-        }
-        if (pendingMcdu is not { } data || !mcduFacilities.Ready()) return;
-        pendingMcdu = null;
-        try
-        {
-            var plan = mcduFacilities.Build(data,null,null);
-            if (plan.Waypoints.Length >= 3 && plan.Waypoints[0].Ident == data.Origin &&
-                plan.Waypoints[^1].Ident == data.Destination) state.SetMcduPlan(plan);
-        }
-        catch (InvalidDataException) { /* Fewer than two resolved facilities. Keep the transcription. */ }
     }
 
     void Running(bool value)
@@ -286,10 +264,9 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
         running = value;
         if (!running)
         {
+            link.Reset();
             avionics = null;
             guidanceData = null;
-            mcdu.Reset();
-            UpdateMcdu(null);
             state.Invalidate("menu", true);
         }
     }
@@ -305,16 +282,12 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
             retryPlan = false;
             if (file.Active != lastFile?.Active)
             {
-                mcdu.Reset();
-                UpdateMcdu(null);
                 state.SetPlan(null, true);
             }
             var data = files.Read(file);
             if (file.ActiveTime != lastFile?.ActiveTime && state.Read().Plan is { } old &&
                 (old.Origin != data?.Origin || old.Destination != data?.Destination))
             {
-                mcdu.Reset();
-                UpdateMcdu(null);
                 state.SetPlan(null,true);
             }
             if (data == null)

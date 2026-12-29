@@ -10,7 +10,6 @@
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Start-Demo.cmd" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Start-MSFS.cmd" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="Read-Mcdu.ps1" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../README.md" Link="README.md" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../docs/protocol.md" Link="docs/protocol.md" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="AeroEFB.Tests" />

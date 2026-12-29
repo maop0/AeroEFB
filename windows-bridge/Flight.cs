@@ -50,7 +50,7 @@ record FlightPlan(string Source, string Origin, string Destination, Fix[] Waypoi
                   string? DepartureRunway = null, string? ArrivalRunway = null, string? Sid = null,
                   string? Star = null, string? Approach = null, string[]? Unresolved = null,
                   string? SidTransition = null, string? StarTransition = null, string? ApproachTransition = null,
-                  string? ApproachSuffix = null, string[]? ProcedureChanges = null)
+                  string? ApproachSuffix = null, string[]? ProcedureChanges = null, string[]? ReportedLegs = null)
 {
     public string[] ChangesFrom(FlightPlan? old)
     {
@@ -123,7 +123,10 @@ record Status(string Mode, bool Connected, bool Valid, string State, long PlanRe
     public string Type => "status";
     public int Version => 1;
 }
-record Snapshot(Status Status, Telemetry? Telemetry, FlightPlan? Plan);
+record AvionicsReport(DateTimeOffset ReceivedUtc, string Source, string Origin, string Destination,
+    string? DepartureRunway, string? ArrivalRunway, string? Cruise, FlightPlans.Procedures Procedures,
+    FlightPlans.Leg[] Legs);
+record Snapshot(Status Status, Telemetry? Telemetry, FlightPlan? Plan, AvionicsReport? Report = null);
 
 sealed class FlightState(Options options, TimeProvider clock)
 {
@@ -132,17 +135,17 @@ sealed class FlightState(Options options, TimeProvider clock)
     long sequence, revision, arrived;
     FlightPlan? simulatorPlan;
     FlightPlan? mcduPlan;
+    AvionicsReport? report;
     FlightPlan? fallback = options.Demo ? Demo.Route : null;
     FlightPlan? Plan
     {
         get
         {
-            if (simulatorPlan == null) return mcduPlan ?? fallback;
+            if (mcduPlan != null) return mcduPlan;
+            if (simulatorPlan == null) return fallback;
             if (!simulatorPlan.EndpointsOnly) return simulatorPlan;
-            bool Matches(FlightPlan? candidate) => candidate != null && simulatorPlan.Origin == candidate.Origin &&
-                simulatorPlan.Destination == candidate.Destination;
-            if (Matches(mcduPlan)) return mcduPlan;
-            return Matches(fallback) ? fallback : simulatorPlan;
+            return fallback != null && simulatorPlan.Origin == fallback.Origin &&
+                simulatorPlan.Destination == fallback.Destination ? fallback : simulatorPlan;
         }
     }
     string state = "starting";
@@ -156,8 +159,11 @@ sealed class FlightState(Options options, TimeProvider clock)
         {
             bool valid = latest != null && clock.GetElapsedTime(arrived) < TimeSpan.FromSeconds(3);
             var status = new Status(options.Demo ? "demo" : "msfs", connected, valid,
-                latest != null && !valid ? "stale" : state, revision, routeError ?? planError);
-            return new(status, valid ? latest : null, Plan);
+                latest != null && !valid ? "stale" : state, revision, mcduPlan == null ? routeError ?? planError :
+                mcduPlan.Unresolved is { Length: > 0 } missing ? "航电未解析 " + string.Join("、",missing.Take(10)) : null);
+            return new(status, valid ? latest : null, Plan,
+                valid && latest?.Avionics != null && report != null &&
+                clock.GetUtcNow() - report.ReceivedUtc < TimeSpan.FromSeconds(18) ? report : null);
         }
     }
 
@@ -166,6 +172,7 @@ sealed class FlightState(Options options, TimeProvider clock)
         lock (gate)
         {
             latest = null;
+            report = null;
             SetMcduPlan(null);
             tracker = new();
             connected = isConnected;
@@ -177,11 +184,23 @@ sealed class FlightState(Options options, TimeProvider clock)
 
     public void PlanError(string? message) { lock (gate) planError = message; }
     public void RouteError(string? message) { lock (gate) routeError = message; }
+    public void ReportAvionics(FlightPlans.PlnData? data)
+    {
+        lock (gate)
+        {
+            report = data?.Source == AvionicsRoute.Source
+                ? new(clock.GetUtcNow(), data.Source, data.Origin, data.Destination, data.DepartureRunway,
+                    data.ArrivalRunway, data.Cruise, data.Procedures, data.Legs)
+                : null;
+        }
+    }
     public void SetMcduPlan(FlightPlan? value)
     {
         lock (gate)
         {
             var prior = Plan;
+            if (value != null && value != mcduPlan && value.ChangesFrom(mcduPlan) is { Length: > 0 } delta)
+                value = value with { ProcedureChanges = delta };
             mcduPlan = value;
             OnPlanChanged(prior);
         }

@@ -43,6 +43,12 @@ api.MapGet("/avionics", (FlightState s) => s.Read().Telemetry switch
 });
 api.MapGet("/aircraft", (FlightState s) => s.Read().Telemetry is { } t ? Results.Ok(t.Aircraft) : Results.StatusCode(503));
 api.MapGet("/flightplan", (FlightState s) => s.Read().Plan is { } p ? Results.Ok(p) : Results.NoContent());
+api.MapGet("/avionics/route", (FlightState s) => s.Read() switch
+{
+    { Telemetry: null } => Results.StatusCode(503),
+    { Report: { } report } => Results.Ok(report),
+    _ => Results.NoContent()
+});
 api.MapGet("/stream", StreamApi.Send);
 async Task<IResult> AirportData(string icao, Airports airports, FlightState state, CancellationToken token)
 {

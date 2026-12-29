@@ -21,7 +21,9 @@ sealed class A330Tracker
             && SameCourse(b.Arrival,a.ArrivalCourse)) changed = null;
         else if (baseline != null && !sample.Paused) changed ??= now;
         CheckProcedures = changed.HasValue && now - changed.Value >= TimeSpan.FromSeconds(2);
-        if (plan == null || plan.EndpointsOnly || changed != null ||
+        if (plan == null || plan.EndpointsOnly || changed != null || a.TemporaryPlan || a.HoldActive ||
+            (a.DepartureIcao != null && a.DepartureIcao != plan.Origin) ||
+            (a.ArrivalIcao != null && a.ArrivalIcao != plan.Destination) ||
             !a.Managed || plan.Unresolved is { Length: > 0 })
         {
             previous = null;
@@ -50,8 +52,8 @@ sealed class A330Tracker
 
         // A disagreeing distance or an unconfirmed shortcut must not become a geometric guess.
         if (sample.OnGround || sample.Speed.GsKt < 40 ||
-            !(plan.Source.StartsWith("MSFS ", StringComparison.Ordinal) || plan.Source == "MCDU · OCR") ||
-            direct != null || (plan.Source != "MCDU · OCR" && a.From == 0 && a.To == 3 &&
+            !plan.Source.StartsWith("MSFS ", StringComparison.Ordinal) ||
+            direct != null || (a.From == 0 && a.To == 3 &&
                 a.RnavLast > 0 && a.RnavLast < plan.Waypoints.Length - 3))
             return null;
         var fixes = plan.Waypoints;

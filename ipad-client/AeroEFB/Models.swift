@@ -30,7 +30,19 @@ struct Telemetry: Decodable {
             let localizer, glideslope: String
         }
         let guidance: Guidance?
-        let mcduFixes: [String]?
+        let departureIcao, arrivalIcao, alternateIcao, routeState: String?
+        let temporaryPlan, holdActive: Bool?
+        var routeLabel: String {
+            let labels = [
+                "waiting":"等待连接", "connected":"插件已连接", "requested":"等待机载应答",
+                "resolving":"正在解析机载航点", "received":"已收到航电航路", "partial":"应答仅含部分可定位航点",
+                "noPlugin":"插件未连接", "notReady":"请求接口未就绪", "noReply":"未收到机载应答",
+                "unsupported":"接口不可用", "invalid":"无效应答", "mismatch":"与机载机场不符",
+                "empty":"应答无航路", "expired":"应答已过期", "unresolved":"机场解析失败",
+                "temporary":"临时计划待确认"
+            ]
+            return labels[routeState ?? ""] ?? "未知"
+        }
         let checkProcedures: Bool?
         var approachModes: String {
             func label(_ mode: String?) -> String {
@@ -98,6 +110,7 @@ struct Plan: Decodable, Equatable {
     let departureRunway, arrivalRunway: String?
     let sid, star, approach: String?
     let procedureChanges: [String]?
+    let reportedLegs: [String]?
     var sourceLabel: String { endpointsOnly == true ? source + " · 仅起降点" : source }
     let waypoints: [Fix]
     let cruise, alternate, airac: String?

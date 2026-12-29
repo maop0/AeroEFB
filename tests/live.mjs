@@ -43,6 +43,20 @@ if (last.avionics) {
   const a = await get("avionics");
   assert.equal(a.source,last.avionics.source);
   assert.equal(a.hasFullPlan,false);
+  console.log("Avionics response", a.routeState,a.departureIcao,a.arrivalIcao);
+  if (plan?.source==="MSFS AVIONICS") {
+    if (a.departureIcao) assert.equal(a.departureIcao, plan.origin);
+    if (a.arrivalIcao) assert.equal(a.arrivalIcao, plan.destination);
+    assert.ok(Array.isArray(plan.reportedLegs));
+    console.log("Reported enroute fixes",plan.reportedLegs.join(" "));
+  }
+  if (process.argv[5]) {
+    assert.equal(plan?.source,"MSFS AVIONICS","Missing native avionics reply");
+    const native = await get("avionics/route");
+    assert.equal(native.source,"MSFS AVIONICS");
+    assert.ok(native.legs.some(leg=>leg.ident===process.argv[5]),"Native response lacks requested waypoint");
+    assert.ok(plan.reportedLegs.includes(process.argv[5]),"Fix not present in raw aircraft response");
+  }
   assert.ok(!a.dashed || a.selectedDegrees == null);
   assert.ok(a.ilsMhz == null || a.ilsMhz>=108 && a.ilsMhz<112);
   console.log(a.source,a.selector,a.selectedDegrees??"---",a.managed?"managed":"selected","ILS",a.ilsMhz,
@@ -59,6 +73,7 @@ if (last.avionics) {
     console.log("AP guidance",a.guidance);
   }
 }
+if (process.argv[5]) assert.ok(last.avionics, "A330 telemetry unavailable");
 assert.ok(last.sequence > snapshot.sequence && Math.abs(Date.now() - Date.parse(last.timestamp)) < 3000);
 console.log(frames.length, "frames / 3 s", frames[0].sequence, "→", last.sequence);
 console.log(last.aircraft, last.position, {onGround:last.onGround, gsKt:last.speed.gsKt, magnetic:last.attitude.headingMagnetic});
@@ -80,7 +95,7 @@ function distance([[ax,ay],[bx,by]]) {
   const t = Math.max(0, Math.min(1, (dx*x+dy*y)/(dx*dx+dy*dy)));
   return Math.hypot(x-t*dx, y-t*dy);
 }
-for (const code of new Set(process.argv.slice(3))) {
+for (const code of new Set(process.argv.slice(3,5))) {
   assert.match(code, /^[A-Z0-9]{4}$/);
   const airport = await get("airports/" + code + "/layout");
   assert.equal(airport.source, "MSFS");
