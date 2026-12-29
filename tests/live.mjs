@@ -1,0 +1,91 @@
+// Read-only check of an already running MSFS bridge. Never starts a demo or changes the flight.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+
+const port = Number(process.argv[2] || 8380);
+assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
+const base = "http://127.0.0.1:" + port + "/api/v1/";
+async function get(path) {
+  const res = await fetch(base + path, {signal: AbortSignal.timeout(15000)});
+  if (path === "flightplan" && res.status === 204) return null;
+  assert.equal(res.status, 200, path + " HTTP " + res.status);
+  return res.json();
+}
+const status = await get("status");
+console.log("Bridge", status.mode, status.state);
+assert.equal(status.mode, "msfs", "Requires a real simulator connection");
+assert.ok(status.connected && status.valid, "Load a flight in MSFS before running this check");
+const snapshot = await get("telemetry");
+const plan = await get("flightplan");
+const ws = new WebSocket(base.replace("http:", "ws:") + "stream");
+const received = [];
+ws.onmessage = e => received.push(JSON.parse(e.data));
+try {
+  await once(ws, "open", {signal: AbortSignal.timeout(4000)});
+  await delay(3000);
+  assert.equal(ws.readyState, WebSocket.OPEN);
+} finally {
+  ws.close();
+}
+assert.equal(received[0]?.mode, "msfs");
+assert.deepEqual(received[1]?.plan, plan);
+const frames = received.filter(m => m.type === "telemetry");
+assert.ok(frames.length >= 2, "No new telemetry");
+for (const [i,f] of frames.entries()) {
+  assert.equal(f.version, 1);
+  assert.ok(Math.abs(f.position.lat) <= 90 && Math.abs(f.position.lon) <= 180);
+  assert.ok([f.speed.gsKt, f.attitude.headingTrue, f.position.altitudeFt].every(Number.isFinite));
+  if (i) assert.ok(f.sequence > frames[i-1].sequence, "Repeated or reordered frame");
+}
+const last = frames.at(-1);
+if (last.avionics) {
+  const a = await get("avionics");
+  assert.equal(a.source,last.avionics.source);
+  assert.equal(a.hasFullPlan,false);
+  assert.ok(!a.dashed || a.selectedDegrees == null);
+  assert.ok(a.ilsMhz == null || a.ilsMhz>=108 && a.ilsMhz<112);
+  console.log(a.source,a.selector,a.selectedDegrees??"---",a.managed?"managed":"selected","ILS",a.ilsMhz,
+              "FMGS",a.from,"→",a.to, "plan NM",a.planDistanceNm);
+  if (last.navigation) {
+    const n=last.navigation;
+    assert.equal(plan.waypoints[n.index].ident,n.ident);
+    assert.ok(["DIR EST","FMGS EST"].includes(n.method));
+    console.log(n.method,n.ident,n.distanceNm.toFixed(2),"NM");
+  }
+}
+assert.ok(last.sequence > snapshot.sequence && Math.abs(Date.now() - Date.parse(last.timestamp)) < 3000);
+console.log(frames.length, "frames / 3 s", frames[0].sequence, "→", last.sequence);
+console.log(last.aircraft, last.position, {onGround:last.onGround, gsKt:last.speed.gsKt, magnetic:last.attitude.headingMagnetic});
+if (plan) {
+  console.log(plan.source, plan.origin, plan.departureRunway ?? "", "→", plan.destination,
+              plan.arrivalRunway ?? "", plan.waypoints.length, "points");
+  if (plan.endpointsOnly) {
+    assert.equal(plan.waypoints.length, 2);
+    assert.equal(plan.waypoints[1].breakBefore, true);
+    assert.equal(last.navigation, null);
+  }
+}
+// Compare the simulated aircraft reference point to the nearest runway segment, in local metres.
+function distance([[ax,ay],[bx,by]]) {
+  const {lat, lon} = last.position;
+  const metre = 111195, east = metre * Math.cos(lat * Math.PI / 180);
+  const dx = (bx-ax)*east, dy = (by-ay)*metre;
+  const x = (lon-ax)*east, y = (lat-ay)*metre;
+  const t = Math.max(0, Math.min(1, (dx*x+dy*y)/(dx*dx+dy*dy)));
+  return Math.hypot(x-t*dx, y-t*dy);
+}
+for (const code of new Set(process.argv.slice(3))) {
+  assert.match(code, /^[A-Z0-9]{4}$/);
+  const airport = await get("airports/" + code + "/layout");
+  assert.equal(airport.source, "MSFS");
+  assert.equal(airport.icao, code);
+  const byKind = kind => airport.features.filter(f => f.properties.kind === kind);
+  const runways = byKind("runway");
+  console.log(code, airport.name, runways.length, "runways,", byKind("stand").length, "stands,",
+              byKind("taxi").length, "taxi segments,", airport.frequencies.length, "frequencies");
+  const nearest = runways.map(r => ({name:r.properties.name, metres:distance(r.geometry.coordinates)}))
+    .sort((a,b) => a.metres-b.metres)[0];
+  if (nearest?.metres < 5000) console.log("Nearest runway", nearest.name, nearest.metres.toFixed(1), "m");
+}
+console.log("Live MSFS HTTP + WebSocket checks passed");

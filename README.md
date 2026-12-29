@@ -1,0 +1,106 @@
+# AeroEFB
+
+面向 MSFS 2024 的电子飞行包原型，仅供模拟飞行。Windows Bridge 读取模拟器数据并提供本地仪表，iPad 应用在同一局域网内显示移动地图、航路、机场和用户导入的 PDF。
+
+**已有模拟器和 SDK 时**，在发布目录双击 `Start-MSFS.cmd`。若已启动 Bridge，直接打开[本机仪表](http://127.0.0.1:8380/)。进入驾驶舱后，点击起降机场右侧的「机场图」可查看地面布局，用「全航路」返回。按 Ctrl+C 停止控制台中的 Bridge。
+
+## 先跑一趟演示航班
+
+Windows x64 需要 .NET 10 SDK 或 ASP.NET Core Runtime 10。使用源码构建需要 SDK。已解压的发布包可以直接双击 `Start-Demo.cmd`，或运行 `.\AeroEFB.Bridge.exe --demo --open`。关闭控制台或按 Ctrl+C 停止服务。
+
+从仓库根目录启动开发版：
+
+```powershell
+dotnet run --project windows-bridge -- --demo --open
+```
+
+预览页在 [本机 8380 端口](http://127.0.0.1:8380/)。只在本机调试时无需配对。网页可查看实时仪表、航迹和航点，支持拖动、滚轮缩放、跟随及全航路。点击右侧航点可定位。浏览器底图用随项目保存的低分辨率海岸线，只适合查看航路概况。
+
+- 演示每 6 分钟循环一次，沿 VHHH → RJAA 飞行。机型、呼号、航点、机场几何和运动参数均为演示数据。速度仪表和 ETA 按示例地速计算，与加速播放时间不同。
+- 不传 `--demo` 时只尝试真实模拟器。找不到 SDK 时显示 `sdkMissing`，不会填充虚构飞机或机场。
+- `--open` 仅在 Windows 启动成功后打开本机仪表。端口占用时可传 `--port 8381`，iPad 也需使用该端口。
+
+## 连接 iPad
+
+1. 在 Windows 上用 `ipconfig` 找到连接 iPad 所在 Wi-Fi 或以太网的 IPv4。把下面示例中的 `192.168.1.100` 换成本机地址。局域网监听需要显式指定，程序不修改防火墙。
+2. 在 Mac 用 Xcode 打开 `ipad-client/AeroEFB.xcodeproj`，选择 AeroEFB 目标、自己的签名团队、可用的 Bundle Identifier 和 iPadOS 17 或更新版本的 iPad。运行工程并允许访问本地网络。
+3. 点击右上角连接状态，选择发现的电脑或手动输入 IP 和端口，输入 Windows 控制台的 40 位配对码。连接成功后点击「完成」。重新打开应用时会从钥匙串取回配对信息。若网络隔离或 Bonjour 不可用，尝试手动输入 IP。若 IP 改变，重新指定新地址并重启 Bridge。
+4. 使用已信任的专用局域网。Windows 防火墙只需允许本地子网访问专用网络上的 Bridge TCP 端口。不要做公网端口转发。Bonjour 发现依赖组播和 Windows DNS 服务。
+
+```powershell
+# 源码版
+dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
+# 发布包，使用上面命令或下面命令中的一个
+.\AeroEFB.Bridge.exe --demo --lan 192.168.1.100 --open
+```
+
+局域网使用 HTTPS/WSS，限定私网 IPv4。本机 HTTP 监听在 127.0.0.1，供同机程序和浏览器读取。配对码包含证书 SHA-256 指纹的前 16 个十六进制字符和 24 个十六进制字符的随机访问令牌。Windows 在用户配置目录 `%LOCALAPPDATA%\AeroEFB` 下保存 `bridge.pfx` 和 `pairing.txt`，依赖当前用户目录权限。请勿分享这两个文件或配对码。当前版本所有 iPad 共用同一密钥，尚不支持按设备撤销。需要重置时先停止 Bridge，将这两个文件移出目录妥善保管，重启并在 iPad 重新配对。
+
+## 连接 MSFS 2024
+
+安装[微软官方 SDK Core](https://sdk.flightsimulator.com/msfs2024/files/sdk.json)，使用原生 x64 `SimConnect.dll`。本项目已在 Steam 版 MSFS 2024 1.9.37.0 和 SDK Core 1.8.3 上联调。Bridge 依次查找程序输出目录、`MSFS2024_SDK` 环境变量指向的 SDK 根目录下的 `SimConnect SDK\lib`，未配置环境变量时用 `C:\MSFS 2024 SDK` 作为根目录。也可以用 `--dll` 指定可信的完整 DLL 路径。发布包不包含微软 SDK。
+
+```powershell
+.\AeroEFB.Bridge.exe --open --lan 192.168.1.100 --dll "C:\MSFS 2024 SDK\SimConnect SDK\lib\SimConnect.dll"
+```
+
+在源码根目录下将 `.\AeroEFB.Bridge.exe` 替换为 `dotnet run --project windows-bridge --` 即可。Bridge 每 3 秒重试连接。进入驾驶舱后应开始推送数据。初始化时若找不到 DLL，安装后重新启动 Bridge。仅连接本机时省略 `--lan` 及其地址。无需修改模拟器的远程 SimConnect 配置。
+
+### 航路来源
+
+| 来源 | 行为 |
+|---|---|
+| MSFS EFB · LIVE | 读取 Community 模块收到的游戏 EFB 航路变更 |
+| MSFS EFB · PLN | 读取当前活动计划之后导出的 AeroEFB.PLN，要求起降机场与活动计划相同 |
+| MSFS PLN | 通过 SimConnect 获取活动计划文件路径，读取可访问的本地 XML PLN |
+| FILE PLN | 使用 `--pln "C:\Plans\flight.pln"` 指定本地文件，启动时读取 |
+| SIMBRIEF | 使用 `--simbrief 你的数字PilotID`，启动时和每 5 分钟向 SimBrief 请求最新 OFP 航路，失败时显示提醒并保留上次成功结果 |
+| DEMO | 仅显式演示模式下的默认示例，使用自定义计划时演示飞机仍沿原演示路线飞行 |
+
+[MSFS 2024 EFB PLN](https://docs.flightsimulator.com/msfs2024/retail/content-configuration/mission-xml-files/efb-flight-plan-xml-pln-file-properties/) 可省略坐标。Bridge 向模拟器查询机场、定位点、VOR 和 NDB，并按跑道和过渡点展开 SID、STAR 与进近。未解析的航点会标示并断开连线。仅有起降点时不推算下一航点或 ETA，优先显示起降机场匹配的导入计划。离线 `--pln` 需提供至少两个带坐标的点。
+
+在 Steam 版中，游戏 EFB 的“保存到电脑”可导出到 `%APPDATA%\Microsoft Flight Simulator 2024\AeroEFB.PLN`。每次重新保存后 Bridge 会检查文件。活动计划和两个 EFB 来源按修改时间选取。导出前请核对当前航班，同一对机场可能有多条不同航路。
+
+可选的实时模块使用[微软 Planned Route API](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/wasm/planned-route-api/fsplannedroutegetefbroute/)。用 PowerShell 7 运行 `./simulator-module/build.ps1`，再执行 `node tests/module.mjs`。将 `dist/aeroefb-route` 文件夹放到模拟器实际使用的 Community 目录，下一次重启 MSFS 后加载。模块仅把游戏 EFB 航路写到自己的 WASM work 目录。修改游戏 EFB 后请核对来源是否变为 LIVE，模块尚未加载时可继续导出 PLN。
+
+`--pln` 和 `--simbrief` 只能选一个。模拟器计划被清除或模拟器断开后可回到导入的计划。无已知坐标的中间点会中断连线。下一航点按唯一匹配的模拟器 GPS 标识（GPS）或最近已知航段（EST）估算。ETA 用当前地速和直线距离估算。缺少有效线段或偏离过大时省略导航信息。
+
+### iniBuilds A330 机载数据
+
+机载区通过 [SimConnect](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_addtodatadefinition/) 读取 A330 的航段序号、机载计划距离、FCU 窗口、管理指示和 ILS 调谐。ILS 频率不能证明已截获航向道或下滑道。Bridge 只读，不向飞机发送按键。
+
+已在 A330-300 RR 地面航班上核对管理航向和选择航向，以及从跑道起始航段直飞离场中的航点。对具备起降跑道、SID、ILS 末段且已完整解析的 EFB 计划，Bridge 用末段序号变化推算跳过的点数，再用机载下一高度限制距离与沿程距离进行交叉校验。显示直飞还要求机载页面提供 DIR 操作迹象。推算成功时显示 `DIR EST` 和虚线，原始航路保留。切换页面、航段不连续、缺少限制或序号不一致都可能令推算不可用。选择航向时隐藏推算目标。
+
+目前没有完整读取机内 F-PLN。单独改动 MCDU 的 SID、STAR、进近、航路点或航路外直飞时，EFB 计划可能保持原样。需要在游戏 EFB 中同步相应修改。当前未验证空中连续过点、RF 弧、等待、复飞或完整程序约束。机型更新后应重新核对变量含义。
+
+### iPad 操作
+
+- 地图支持拖动、双指缩放、北向上、航迹向上和机头向上。罗盘菜单控制朝向和航迹开关。底栏可横向滚动，点高度切换海拔与指示高度。MapKit 底图可能需要联网，遥测和用户航图走本地。
+- 机场页可选择起降机场或输入 ICAO。真实模式按需读取 SimConnect 设施，显示跑道、滑行道中心线和机位，机场页可查看频率。图上线宽为显示样式。演示模式只有 VHHH 和 RJAA 的虚构示意图。机场设施的完整度、位置和机位编号仍需对照安装的地景验证。
+- 航图库可填写机场、选择 SID、STAR、ILS、TAXI 等类别，导入自己有权使用的未加密 PDF。支持搜索、收藏、标签、宽屏分屏、缩放和 Pencil 手写。PDF 与每页笔迹分开保存在应用的 Documents/Charts 目录，不会在无地理参考的航图上叠加飞机。
+- 当前是控制台 Bridge 和本机网页。WPF 托盘、二维码配对、独立机型 FMS 适配、精确滑行引导、地理配准、在线航图库、VATSIM、天气预报和飞行记录属于后续开发范围。
+
+## 构建和验证
+
+```powershell
+dotnet build windows-bridge
+dotnet run --project tests
+node tests/smoke.mjs
+dotnet publish windows-bridge -c Release --self-contained false -o dist/Windows
+```
+
+模拟器进入飞行、Bridge 运行后，在源码根目录使用 Node.js 24 执行 `node tests/live.mjs 8380 VHHH RJAA`。脚本只读取本机服务，拒绝演示模式。它检查 HTTP 和 3 秒 WebSocket 数据、航班状态、航路一致性及指定机场的设施。机场代码可以替换或省略。与最近跑道中心线的距离仅用于模拟器数据对照。
+
+自动化检查涵盖遥测解码、暂停与菜单切换、过期判定、航路、地理计算、机场二进制样例、证书与配对，以及本机 TLS WebSocket。冒烟测试使用 Node.js 24 和 Debug 构建，临时占用本机 18380、18381 端口。Mac 可先执行以下未签名模拟器构建。
+
+```sh
+xcodebuild -project ipad-client/AeroEFB.xcodeproj -scheme AeroEFB -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+```
+
+联调时先使用演示模式检查配对、重连和航图，再切换真实模式。检查退出模拟器后仪表清空、接收恢复后数据更新、VHHH/RJAA 机场几何与地景对应、A330 修改航路前后 PLN 与驾驶舱差异。仅凭样例测试无法验证 SDK 二进制兼容性、Bonjour 实际发现或 iPad 手写体验。
+
+## 接口与数据出处
+
+[协议及失效处理](docs/protocol.md) · [微软 SimConnect 数据订阅](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_requestdataonsimobject/) · [活动航路路径](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/general/simconnect_requestsystemstate/) · [机场设施定义](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/facilities/simconnect_addtofacilitydefinition/) · [SimBrief OFP](https://developers.navigraph.com/docs/simbrief/fetching-ofp-data) · [Apple 本地网络](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+
+网页 `land.json` 来自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按多边形环提取并保留四位小数，遵循其[公共领域条款](https://www.naturalearthdata.com/about/terms-of-use/)。

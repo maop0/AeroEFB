@@ -1,0 +1,11 @@
+.local/
+dist/
+**/bin/
+**/obj/
+**/DerivedData/
+**/xcuserdata/
+*.xcuserstate
+*.pfx
+*.user
+.vs/
+.DS_Store

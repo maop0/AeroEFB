@@ -1,0 +1,29 @@
+# AeroEFB v1
+
+只读接口。默认端口 8380，服务类型 `_aeroefb._tcp.local.`。局域网 REST 请求使用 HTTPS，WebSocket 使用 WSS。原生客户端核对配对码中记录的证书指纹前缀，并在请求头携带 `Authorization: Bearer <令牌>`。发现信息不包含凭证。不要把凭证放进 URL。
+
+| 路径 | 行为 |
+|---|---|
+| GET /api/v1/status | 返回 mode、connected、valid、state、planRevision、planError |
+| GET /api/v1/aircraft | 当前 title、callsign，无有效帧时 503 |
+| GET /api/v1/telemetry | 最新遥测，无有效帧时 503 |
+| GET /api/v1/avionics | 机型航电，未适配或航电过期时 204，无有效遥测时 503 |
+| GET /api/v1/flightplan | 当前航路，没有可用航路时 204 |
+| GET /api/v1/airports/{ICAO} | 与 layout 相同，包含中心、来源、频率、GeoJSON 设施 |
+| GET /api/v1/airports/{ICAO}/layout | 仅接受四位字母数字，格式错误 400，未连接 503，未知机场或超时 404 |
+| WS /api/v1/stream | 每条消息为一个 UTF-8 JSON 对象，version 为 1 |
+
+连接后依次推送 status、flightplan 和可用的 telemetry。状态变化时立即推送，平时每秒发送一次心跳。航路变更按 revision 发送，plan 为 null 时清空。遥测按约 10 Hz 抽取最新帧，不累计回放旧帧。sequence 在进程内单调增加，重启可归零。3 秒无新采样则 valid 为 false，仪表清空。iPad 连续 4 秒收不到消息时重连，重试间隔从 1 秒递增至 8 秒。
+
+- telemetry 包含 UTC timestamp、position、speed、attitude、environment、onGround、paused、aircraft 和可空的 navigation。
+- position 使用 lat、lon 十进制度及 altitudeFt、indicatedFt、aglFt 英尺。speed 使用 iasKt、tasKt、gsKt 节，mach 和 verticalFpm 英尺每分。
+- attitude 中 headingTrue、headingMagnetic、trackTrue、pitch、bank 为度。environment 使用 windDirection、windSpeedKt、temperatureC。
+- navigation.index 是目标航点在 waypoints 中的零基下标。method 为 GPS、EST、DEMO、FMGS EST 或 DIR EST。后两种均为推算。DIR EST 表示从飞机位置画虚线到目标，保留原计划并跳过该点以前的连线。distanceNm 为海里，etaUtc 在暂停或地速过低时为空。
+- telemetry.avionics 与航电接口内容一致，允许为空。iniBuilds A330 的 from、to、restrictionIndex 和 rnavFirst/rnavLast 属于机载内部序号，不能直接索引 waypoints。hasFullPlan 为 false。planDistanceNm 为机载计划距离，restrictionDistanceNm 和 restrictionAltitudeFt 为机载高度限制数据。机载状态随遥测更新，单独直飞不会改变 EFB 的 planRevision。
+- selector 为 HDG 或 TRK。managed 和 dashed 反映 FCU 的管理指示和虚线，虚线时 selectedDegrees 为空。rollMode、rollActive、rollArmed、approachType、mcduPage、previousPage 和 Raw 后缀字段均为机型原值，不能单独据此判断直飞或模式截获。ilsMhz 与 autoTune 表示调谐，localizerDots 和 glideslopeDots 为机型偏差值，零值不保证信号有效。
+- sid、star、approach、unresolved 和航点的 segment 为可选字段。程序名称和航段来自所标明的计划来源与模拟器导航库。仅改动机载程序时，这些字段可能仍是旧计划。
+- flightplan.plan 包含 source、origin、destination、waypoints 和可选 cruise、alternate、airac、departureRunway、arrivalRunway。航点含 ident、lat、lon、breakBefore。breakBefore 为真时跳过上一点至该点的连线。endpointsOnly 为真表示活动计划仅有可定位的起降机场，显示机场和已知跑道，不画直飞线。此时 navigation 为空。
+- connected 表示模拟器连接状态，valid 表示是否有未过期的有效遥测。MSFS 2024 在世界地图上也可能报告 Sim=1。Bridge 结合相机状态和位置有效性过滤菜单、场景加载期间的无效帧，此时允许查询设施，遥测接口返回 503。
+- 地面图为 GeoJSON FeatureCollection，额外包含 icao、name、source、center、frequencies。几何坐标按经度、纬度排列。属性 kind 为 runway、taxi、stand，宽度以米计。frequency.mhz 为 MHz。
+
+示例和契约测试位于 [Bridge 自动化检查](../tests/Program.cs)、[WebSocket 冒烟测试](../tests/smoke.mjs) 和 [MSFS 只读联调检查](../tests/live.mjs)。

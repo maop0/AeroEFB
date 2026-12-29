@@ -1,0 +1,167 @@
+namespace AeroEFB;
+
+record Point(double Lat, double Lon)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Valid => double.IsFinite(Lat) && Math.Abs(Lat) <= 90 && double.IsFinite(Lon) && Math.Abs(Lon) <= 180;
+    const double Rad = Math.PI / 180;
+    public double Distance(Point to)
+    {
+        double a = Math.Pow(Math.Sin((to.Lat - Lat) * Rad / 2), 2)
+                 + Math.Cos(Lat * Rad) * Math.Cos(to.Lat * Rad) * Math.Pow(Math.Sin((to.Lon - Lon) * Rad / 2), 2);
+        return 6880.13 * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1)));
+    }
+
+    public double Bearing(Point to)
+    {
+        var delta = (to.Lon - Lon) * Rad;
+        return (Math.Atan2(Math.Sin(delta) * Math.Cos(to.Lat * Rad),
+            Math.Cos(Lat * Rad) * Math.Sin(to.Lat * Rad) -
+            Math.Sin(Lat * Rad) * Math.Cos(to.Lat * Rad) * Math.Cos(delta)) / Rad + 360) % 360;
+    }
+
+    public Point Offset(double heading, double nm)
+    {
+        double d = nm / 3440.065, h = heading * Rad, l = Lat * Rad;
+        double lat = Math.Asin(Math.Clamp(Math.Sin(l) * Math.Cos(d) + Math.Cos(l) * Math.Sin(d) * Math.Cos(h), -1, 1));
+        double lon = Lon + Math.Atan2(Math.Sin(h) * Math.Sin(d) * Math.Cos(l), Math.Cos(d) - Math.Sin(l) * Math.Sin(lat)) / Rad;
+        return new(lat / Rad, (lon + 540) % 360 - 180);
+    }
+}
+
+record Position(double Lat, double Lon, double AltitudeFt, double IndicatedFt, double AglFt) : Point(Lat, Lon);
+record Speed(double IasKt, double TasKt, double GsKt, double Mach, double VerticalFpm);
+record Attitude(double HeadingTrue, double HeadingMagnetic, double TrackTrue, double Pitch, double Bank);
+record Weather(double WindDirection, double WindSpeedKt, double TemperatureC);
+record Aircraft(string Title, string Callsign);
+record Sample(Position Position, Speed Speed, Attitude Attitude, Weather Environment, bool OnGround,
+              bool Paused, Aircraft Aircraft, string? GpsNext = null, int? DemoLeg = null, Avionics? Avionics = null);
+record Navigation(string Ident, int Index, double DistanceNm, DateTimeOffset? EtaUtc, string Method);
+record Telemetry(long Sequence, DateTimeOffset Timestamp, Position Position, Speed Speed, Attitude Attitude,
+    Weather Environment, bool OnGround, bool Paused, Aircraft Aircraft, Navigation? Navigation, Avionics? Avionics = null)
+{
+    public string Type => "telemetry";
+    public int Version => 1;
+}
+
+record Fix(string Ident, double Lat, double Lon, bool BreakBefore = false, string? Segment = null) : Point(Lat, Lon);
+record FlightPlan(string Source, string Origin, string Destination, Fix[] Waypoints, string? Cruise = null,
+                  string? Alternate = null, string? Airac = null, bool EndpointsOnly = false,
+                  string? DepartureRunway = null, string? ArrivalRunway = null, string? Sid = null,
+                  string? Star = null, string? Approach = null, string[]? Unresolved = null)
+{
+    // Only match a unique GPS fix in the simulator plan. Projection is an estimate, never an FMS claim.
+    public Navigation? Next(Sample s, DateTimeOffset now)
+    {
+        if (EndpointsOnly) return null;
+        int next = -1;
+        string method = "EST";
+        if (s.DemoLeg == null && IniA330.Supports(s.Aircraft))
+        {
+            if (s.Avionics == null || IniA330.Estimate(this, s, s.Avionics) is not { } match) return null;
+            (next, method) = match;
+        }
+        if (Source == "DEMO" && s.DemoLeg is int leg) (next, method) = (leg, "DEMO");
+        if (next < 0 && Source.StartsWith("MSFS ", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(s.GpsNext))
+        {
+            var first = Array.FindIndex(Waypoints, w => w.Ident.Equals(s.GpsNext, StringComparison.OrdinalIgnoreCase));
+            if (first > 0 && first == Array.FindLastIndex(Waypoints, w => w.Ident.Equals(s.GpsNext, StringComparison.OrdinalIgnoreCase)))
+                (next, method) = (first, "GPS");
+        }
+        if (next < 0)
+        {
+            double best = 80; // Avoid guessing a leg when far from the route.
+            for (int i = 1; i < Waypoints.Length; ++i)
+            {
+                var a = Waypoints[i - 1];
+                var b = Waypoints[i];
+                var length = a.Distance(b);
+                if (b.BreakBefore || length < 0.01) continue;
+                var along = a.Distance(s.Position) * Math.Cos((a.Bearing(s.Position) - a.Bearing(b)) * Math.PI / 180);
+                var distance = a.Offset(a.Bearing(b), Math.Clamp(along, 0, length)).Distance(s.Position);
+                if (distance <= best) (best, next) = (distance, i);
+            }
+        }
+        if (next < 1 || next >= Waypoints.Length) return null;
+        var fix = Waypoints[next];
+        var nm = s.Position.Distance(fix);
+        DateTimeOffset? eta = s.Speed.GsKt > 5 && !s.Paused ? now.AddHours(nm / s.Speed.GsKt) : null;
+        return new(fix.Ident, next, nm, eta, method);
+    }
+}
+
+record Status(string Mode, bool Connected, bool Valid, string State, long PlanRevision, string? PlanError)
+{
+    public string Type => "status";
+    public int Version => 1;
+}
+record Snapshot(Status Status, Telemetry? Telemetry, FlightPlan? Plan);
+
+sealed class FlightState(Options options, TimeProvider clock)
+{
+    readonly Lock gate = new();
+    Telemetry? latest;
+    long sequence, revision, arrived;
+    FlightPlan? simulatorPlan;
+    FlightPlan? fallback = options.Demo ? Demo.Route : null;
+    FlightPlan? Plan => simulatorPlan is { EndpointsOnly: true } p && fallback != null &&
+                        p.Origin == fallback.Origin && p.Destination == fallback.Destination
+                        ? fallback : simulatorPlan ?? fallback;
+    string state = "starting";
+    string? planError, routeError;
+    bool connected;
+
+    public Snapshot Read()
+    {
+        lock (gate)
+        {
+            bool valid = latest != null && clock.GetElapsedTime(arrived) < TimeSpan.FromSeconds(3);
+            var status = new Status(options.Demo ? "demo" : "msfs", connected, valid,
+                latest != null && !valid ? "stale" : state, revision, routeError ?? planError);
+            return new(status, valid ? latest : null, Plan);
+        }
+    }
+
+    public void Invalidate(string reason, bool isConnected = false)
+    {
+        lock (gate)
+        {
+            latest = null;
+            connected = isConnected;
+            state = reason;
+            if (!isConnected) routeError = null;
+            if (!isConnected && simulatorPlan != null) SetPlan(null, true);
+        }
+    }
+
+    public void PlanError(string? message) { lock (gate) planError = message; }
+    public void RouteError(string? message) { lock (gate) routeError = message; }
+    public void SetPlan(FlightPlan? value, bool fromSim = false)
+    {
+        lock (gate)
+        {
+            var prior = Plan;
+            if (fromSim) simulatorPlan = value;
+            else fallback = value;
+            if (prior != Plan)
+            {
+                ++revision;
+                if (latest != null) latest = latest with { Navigation = null };
+            }
+        }
+    }
+
+    public void Publish(Sample s)
+    {
+        if (!s.Position.Valid) return;
+        lock (gate)
+        {
+            var now = clock.GetUtcNow();
+            state = s.Paused ? "paused" : "running";
+            connected = true;
+            arrived = clock.GetTimestamp();
+            latest = new(++sequence, now, s.Position, s.Speed, s.Attitude, s.Environment, s.OnGround,
+                         s.Paused, s.Aircraft, Plan?.Next(s, now), s.Avionics);
+        }
+    }
+}
