@@ -181,11 +181,18 @@ struct FlightDeck: View {
                 Section("机载数据 · \(a.source)") {
                     Text(a.fcu).foregroundStyle(.cyan).bold()
                     if let n = plane?.navigation {
-                        Text("\(n.method == "DIR EST" ? "直飞目标" : "下一航点")   \(n.ident) · 推算")
+                        Text("\(n.method == "DIR EST" ? "直飞目标" : "下一航点")   \(n.ident) · \(n.method == "TRACK EST" ? "航迹推算" : "推算")")
                             .foregroundStyle(.pink)
                     }
                     if let mhz = a.ilsMhz {
                         Text("ILS   \(mhz, specifier: "%.2f") MHz \(a.autoTune ? "AUTO" : "")")
+                    }
+                    Text(a.approachModes)
+                    if a.checkProcedures == true {
+                        Text("机载跑道航向或进近类型变化，请核对程序").foregroundStyle(.orange)
+                    }
+                    if let fixes = a.mcduFixes {
+                        Text("MCDU 抄录 · " + fixes.joined(separator: " → ")).foregroundStyle(.cyan)
                     }
                     Text("FMGS 序号   \(a.from) → \(a.to)")
                     if let distance = a.planDistanceNm {
@@ -201,6 +208,9 @@ struct FlightDeck: View {
                     if let sid = route.sid { Text("离场   \(sid)") }
                     if let star = route.star { Text("到达   \(star)") }
                     if let approach = route.approach { Text("进近   \(approach)") }
+                    if let changes = route.procedureChanges, !changes.isEmpty {
+                        Text("计划变化 · " + changes.joined(separator: " · ")).foregroundStyle(.orange)
+                    }
                     if let cruise = route.cruise?.nonblank { Text("巡航   \(cruise) ft") }
                     if let alternate = route.alternate?.nonblank { Text("备降   \(alternate)") }
                     if let cycle = route.airac?.nonblank { Text("AIRAC   \(cycle)") }

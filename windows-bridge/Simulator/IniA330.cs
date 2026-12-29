@@ -11,6 +11,9 @@ record Avionics(int From, int To, double? PlanDistanceNm, string Selector, bool 
 {
     public string Source => "iniBuilds A330";
     public bool HasFullPlan => false;
+    public ApproachGuidance? Guidance { get; init; }
+    public string[]? McduFixes { get; init; }
+    public bool CheckProcedures { get; init; }
 }
 
 // These L: variables are aircraft-specific. The FMGS leg numbers include internal legs
@@ -50,7 +53,7 @@ static class IniA330
     // Observed A330 convention for a runway-to-runway plan with an ILS final.
     // Re-index from the far end after DIR shortens the FMGS route. Require a
     // second independent match against the aircraft's next restriction distance.
-    public static (int Index, string Method)? Estimate(FlightPlan plan, Sample s, Avionics a)
+    public static (int Index, string Method)? Estimate(FlightPlan plan, Sample s, Avionics a, bool confirmedDirect = false)
     {
         var fixes = plan.Waypoints;
         if (!a.Managed || !plan.Source.StartsWith("MSFS EFB", StringComparison.Ordinal) ||
@@ -65,7 +68,7 @@ static class IniA330
         int constraint = a.RestrictionIndex + skipped;
         if (skipped < 0 || target < 1 || target >= constraint || constraint >= fixes.Length - 2) return null;
         bool direct = skipped > 0 && a.From == 0 && a.To == 3;
-        if (direct && (a.PreviousPage != 9 || a.McduPage == 9)) return null;
+        if (direct && !confirmedDirect && (a.PreviousPage != 9 || a.McduPage == 9)) return null;
         double nm = s.Position.Distance(fixes[target]);
         for (int i = target + 1; i <= constraint; ++i)
         {

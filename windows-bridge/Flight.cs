@@ -48,8 +48,31 @@ record Fix(string Ident, double Lat, double Lon, bool BreakBefore = false, strin
 record FlightPlan(string Source, string Origin, string Destination, Fix[] Waypoints, string? Cruise = null,
                   string? Alternate = null, string? Airac = null, bool EndpointsOnly = false,
                   string? DepartureRunway = null, string? ArrivalRunway = null, string? Sid = null,
-                  string? Star = null, string? Approach = null, string[]? Unresolved = null)
+                  string? Star = null, string? Approach = null, string[]? Unresolved = null,
+                  string? SidTransition = null, string? StarTransition = null, string? ApproachTransition = null,
+                  string? ApproachSuffix = null, string[]? ProcedureChanges = null)
 {
+    public string[] ChangesFrom(FlightPlan? old)
+    {
+        if (old == null || old.Origin != Origin || old.Destination != Destination ||
+            old.EndpointsOnly || EndpointsOnly) return [];
+        List<string> changes = [];
+        void Compare(string field, string? before, string? after)
+        {
+            if (before != after) changes.Add($"{field} {before ?? "—"} → {after ?? "—"}");
+        }
+        Compare("DEP", old.DepartureRunway, DepartureRunway);
+        Compare("SID", old.Sid, Sid);
+        Compare("SID TRANS", old.SidTransition, SidTransition);
+        Compare("ARR", old.ArrivalRunway, ArrivalRunway);
+        Compare("STAR", old.Star, Star);
+        Compare("STAR TRANS", old.StarTransition, StarTransition);
+        Compare("APP", old.Approach, Approach);
+        Compare("APP SUFFIX", old.ApproachSuffix, ApproachSuffix);
+        Compare("VIA", old.ApproachTransition, ApproachTransition);
+        return [..changes];
+    }
+
     // Only match a unique GPS fix in the simulator plan. Projection is an estimate, never an FMS claim.
     public Navigation? Next(Sample s, DateTimeOffset now)
     {
@@ -82,6 +105,11 @@ record FlightPlan(string Source, string Origin, string Destination, Fix[] Waypoi
                 if (distance <= best) (best, next) = (distance, i);
             }
         }
+        return Target(next, method, s, now);
+    }
+
+    internal Navigation? Target(int next, string method, Sample s, DateTimeOffset now)
+    {
         if (next < 1 || next >= Waypoints.Length) return null;
         var fix = Waypoints[next];
         var nm = s.Position.Distance(fix);
@@ -103,13 +131,24 @@ sealed class FlightState(Options options, TimeProvider clock)
     Telemetry? latest;
     long sequence, revision, arrived;
     FlightPlan? simulatorPlan;
+    FlightPlan? mcduPlan;
     FlightPlan? fallback = options.Demo ? Demo.Route : null;
-    FlightPlan? Plan => simulatorPlan is { EndpointsOnly: true } p && fallback != null &&
-                        p.Origin == fallback.Origin && p.Destination == fallback.Destination
-                        ? fallback : simulatorPlan ?? fallback;
+    FlightPlan? Plan
+    {
+        get
+        {
+            if (simulatorPlan == null) return mcduPlan ?? fallback;
+            if (!simulatorPlan.EndpointsOnly) return simulatorPlan;
+            bool Matches(FlightPlan? candidate) => candidate != null && simulatorPlan.Origin == candidate.Origin &&
+                simulatorPlan.Destination == candidate.Destination;
+            if (Matches(mcduPlan)) return mcduPlan;
+            return Matches(fallback) ? fallback : simulatorPlan;
+        }
+    }
     string state = "starting";
     string? planError, routeError;
     bool connected;
+    A330Tracker tracker = new();
 
     public Snapshot Read()
     {
@@ -127,6 +166,8 @@ sealed class FlightState(Options options, TimeProvider clock)
         lock (gate)
         {
             latest = null;
+            SetMcduPlan(null);
+            tracker = new();
             connected = isConnected;
             state = reason;
             if (!isConnected) routeError = null;
@@ -136,19 +177,37 @@ sealed class FlightState(Options options, TimeProvider clock)
 
     public void PlanError(string? message) { lock (gate) planError = message; }
     public void RouteError(string? message) { lock (gate) routeError = message; }
+    public void SetMcduPlan(FlightPlan? value)
+    {
+        lock (gate)
+        {
+            var prior = Plan;
+            mcduPlan = value;
+            OnPlanChanged(prior);
+        }
+    }
     public void SetPlan(FlightPlan? value, bool fromSim = false)
     {
         lock (gate)
         {
             var prior = Plan;
-            if (fromSim) simulatorPlan = value;
-            else fallback = value;
-            if (prior != Plan)
+            if (fromSim)
             {
-                ++revision;
-                if (latest != null) latest = latest with { Navigation = null };
+                if (value != null && value != simulatorPlan && value.ChangesFrom(simulatorPlan) is { Length: > 0 } delta)
+                    value = value with { ProcedureChanges = delta };
+                simulatorPlan = value;
             }
+            else fallback = value;
+            OnPlanChanged(prior);
         }
+    }
+
+    void OnPlanChanged(FlightPlan? prior)
+    {
+        if (prior == Plan) return;
+        ++revision;
+        tracker = new();
+        if (latest != null) latest = latest with { Navigation = null };
     }
 
     public void Publish(Sample s)
@@ -159,9 +218,20 @@ sealed class FlightState(Options options, TimeProvider clock)
             var now = clock.GetUtcNow();
             state = s.Paused ? "paused" : "running";
             connected = true;
+            if (latest?.Aircraft != s.Aircraft || clock.GetElapsedTime(arrived).TotalSeconds >= 3)
+                tracker = new();
             arrived = clock.GetTimestamp();
+            Navigation? navigation;
+            if (s.DemoLeg == null && IniA330.Supports(s.Aircraft))
+            {
+                if (s.Avionics == null) tracker = new();
+                navigation = tracker.Update(Plan, s, now);
+                if (s.Avionics != null)
+                    s = s with { Avionics = s.Avionics with { CheckProcedures = tracker.CheckProcedures } };
+            }
+            else navigation = Plan?.Next(s, now);
             latest = new(++sequence, now, s.Position, s.Speed, s.Attitude, s.Environment, s.OnGround,
-                         s.Paused, s.Aircraft, Plan?.Next(s, now), s.Avionics);
+                         s.Paused, s.Aircraft, navigation, s.Avionics);
         }
     }
 }

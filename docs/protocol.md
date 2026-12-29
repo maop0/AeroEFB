@@ -18,7 +18,10 @@
 - telemetry 包含 UTC timestamp、position、speed、attitude、environment、onGround、paused、aircraft 和可空的 navigation。
 - position 使用 lat、lon 十进制度及 altitudeFt、indicatedFt、aglFt 英尺。speed 使用 iasKt、tasKt、gsKt 节，mach 和 verticalFpm 英尺每分。
 - attitude 中 headingTrue、headingMagnetic、trackTrue、pitch、bank 为度。environment 使用 windDirection、windSpeedKt、temperatureC。
-- navigation.index 是目标航点在 waypoints 中的零基下标。method 为 GPS、EST、DEMO、FMGS EST 或 DIR EST。后两种均为推算。DIR EST 表示从飞机位置画虚线到目标，保留原计划并跳过该点以前的连线。distanceNm 为海里，etaUtc 在暂停或地速过低时为空。
+- navigation.index 是目标航点在 waypoints 中的零基下标。method 为 GPS、EST、DEMO、FMGS EST、DIR EST 或 TRACK EST。带 EST 的结果均为推算。DIR EST 表示从飞机位置画虚线到目标，保留原计划并跳过该点以前的连线。TRACK EST 根据空中位置和真航迹顺序过点。distanceNm 为海里，etaUtc 在暂停或地速过低时为空。
+- avionics.guidance 可空，source 为 SimConnect AP，localizer 和 glideslope 各取 armed、captured 或 unknown。无有效频率匹配、无本场航向道模式或两秒未更新时整个对象为空，客户端应显示未知。[标准 AP 状态](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simvars/aircraft-simvars/aircraft-autopilot-and-assistant-variables/) 与 [NAV1 信号](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simvars/aircraft-simvars/aircraft-radio-navigation-variables/) 独立于机型 FMA。
+- avionics.mcduFixes 为可空的人工确认抄录数组，最多 256 项，问号表示断点。可选地图源 MCDU · OCR 使用设施坐标。hasFullPlan 仍为 false。
+- avionics.checkProcedures 表示机载跑道航向或进近类型偏离本次基线至少两秒。plan.procedureChanges 是同机场对最近一次更新的差异文本数组，可空。sidTransition、starTransition、approachTransition 和 approachSuffix 均为可选字段。
 - telemetry.avionics 与航电接口内容一致，允许为空。iniBuilds A330 的 from、to、restrictionIndex 和 rnavFirst/rnavLast 属于机载内部序号，不能直接索引 waypoints。hasFullPlan 为 false。planDistanceNm 为机载计划距离，restrictionDistanceNm 和 restrictionAltitudeFt 为机载高度限制数据。机载状态随遥测更新，单独直飞不会改变 EFB 的 planRevision。
 - selector 为 HDG 或 TRK。managed 和 dashed 反映 FCU 的管理指示和虚线，虚线时 selectedDegrees 为空。rollMode、rollActive、rollArmed、approachType、mcduPage、previousPage 和 Raw 后缀字段均为机型原值，不能单独据此判断直飞或模式截获。ilsMhz 与 autoTune 表示调谐，localizerDots 和 glideslopeDots 为机型偏差值，零值不保证信号有效。
 - sid、star、approach、unresolved 和航点的 segment 为可选字段。程序名称和航段来自所标明的计划来源与模拟器导航库。仅改动机载程序时，这些字段可能仍是旧计划。

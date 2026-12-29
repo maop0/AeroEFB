@@ -5,11 +5,11 @@ using static System.BitConverter;
 namespace AeroEFB;
 
 // Queries run only on the SimConnect poll loop. IDs are never reused when the route changes.
-sealed class RouteFacilities(nint sim)
+sealed class RouteFacilities(nint sim, uint first = RouteFacilities.FirstRequest)
 {
     const uint Waypoint = 60, Vor = 61, Ndb = 62, Departure = 63, Arrival = 64, Airport = 65;
     public const uint FirstRequest = 0x40000000;
-    uint sequence = FirstRequest;
+    uint sequence = first;
     readonly Queue<(Leg Leg, uint Definition)> queue = new();
     readonly Dictionary<uint, (Leg Leg, uint Definition, long Start)> pending = [];
     readonly Dictionary<Leg, Point?> positions = [];
@@ -143,7 +143,8 @@ sealed class RouteFacilities(nint sim)
         if (fixes.Count is < 2 or > 1500) throw new InvalidDataException("Invalid resolved plan length");
         return new(data.Source,data.Origin,data.Destination,[.. fixes],data.Cruise,EndpointsOnly:endpointsOnly,
             DepartureRunway:data.DepartureRunway,ArrivalRunway:data.ArrivalRunway,Sid:proc.Sid,Star:proc.Star,
-            Approach:approach,Unresolved:[..missing]);
+            Approach:approach,Unresolved:[..missing], SidTransition:proc.SidTransition,
+            StarTransition:proc.StarTransition, ApproachTransition:proc.ApproachTransition, ApproachSuffix:proc.Suffix);
     }
 }
 

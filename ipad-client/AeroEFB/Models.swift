@@ -26,6 +26,22 @@ struct Status: Decodable {
 
 struct Telemetry: Decodable {
     struct Avionics: Decodable {
+        struct Guidance: Decodable {
+            let localizer, glideslope: String
+        }
+        let guidance: Guidance?
+        let mcduFixes: [String]?
+        let checkProcedures: Bool?
+        var approachModes: String {
+            func label(_ mode: String?) -> String {
+                switch mode {
+                case "armed": return "预位"
+                case "captured": return "截获"
+                default: return "未知"
+                }
+            }
+            return "模拟器 AP · LOC " + label(guidance?.localizer) + " / G/S " + label(guidance?.glideslope)
+        }
         let source, selector: String
         let from, to: Int
         let managed, dashed, autoTune: Bool
@@ -81,6 +97,7 @@ struct Plan: Decodable, Equatable {
     let endpointsOnly: Bool?
     let departureRunway, arrivalRunway: String?
     let sid, star, approach: String?
+    let procedureChanges: [String]?
     var sourceLabel: String { endpointsOnly == true ? source + " · 仅起降点" : source }
     let waypoints: [Fix]
     let cruise, alternate, airac: String?

@@ -50,8 +50,13 @@ if (last.avionics) {
   if (last.navigation) {
     const n=last.navigation;
     assert.equal(plan.waypoints[n.index].ident,n.ident);
-    assert.ok(["DIR EST","FMGS EST"].includes(n.method));
+    assert.ok(["DIR EST","FMGS EST","TRACK EST"].includes(n.method));
     console.log(n.method,n.ident,n.distanceNm.toFixed(2),"NM");
+  }
+  if (a.guidance) {
+    for (const axis of [a.guidance.localizer,a.guidance.glideslope])
+      assert.ok(["unknown","armed","captured"].includes(axis));
+    console.log("AP guidance",a.guidance);
   }
 }
 assert.ok(last.sequence > snapshot.sequence && Math.abs(Date.now() - Date.parse(last.timestamp)) < 3000);

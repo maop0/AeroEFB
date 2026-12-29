@@ -228,6 +228,10 @@ function render() {
   $("#leg").hidden=!!a && !nav;
   if (a) {
     $("#provider").textContent=a.source;
+    const mode = value => ({armed:"预位", captured:"截获"})[value] ?? "未知";
+    $("#guidance").textContent="模拟器 AP · LOC "+mode(a.guidance?.localizer)+" / G/S "+mode(a.guidance?.glideslope);
+    $("#check-procedures").textContent=a.checkProcedures?"机载跑道航向或进近类型变化，请核对程序":"";
+    $("#mcdu").textContent=a.mcduFixes?.length?"MCDU 抄录 · "+a.mcduFixes.join(" → "):"";
     $("#fcu").textContent=a.selector+" "+(a.selectedDegrees==null?"---":d(a.selectedDegrees)+"°")+
       (a.managed?"  ·  管理 ●":a.dashed?"":"  ·  选择");
     $("#ils").textContent="ILS  "+(a.ilsMhz==null?"—":a.ilsMhz.toFixed(2)+" MHz"+(a.autoTune?"  AUTO":""));
@@ -236,7 +240,8 @@ function render() {
   }
   $("#next").textContent=nav?.ident??"—";
   $("#method").textContent=nav?.method==="DIR EST" ? "直飞目标 · 推算" :
-    nav?.method==="FMGS EST" ? "机载下一航点 · 推算" : "下一航点  "+(nav?.method??"");
+    nav?.method==="FMGS EST" ? "机载下一航点 · 推算" :
+    nav?.method==="TRACK EST" ? "下一航点 · 航迹推算" : "下一航点  "+(nav?.method??"");
   $("#eta").textContent=nav ? nav.distanceNm.toFixed(1)+" NM   ·   ETA "+(nav.etaUtc?clock(new Date(nav.etaUtc)):"—") : "—";
   document.querySelectorAll("li").forEach((li,i)=>{
     li.classList.toggle("selected",i===nav?.index);
@@ -251,6 +256,7 @@ function route(value) {
   legs = (plan?.waypoints || []).map((f,i,all)=>i ? greatCircle(all[i-1],f) : []);
   $("#source").textContent=plan?.endpointsOnly ? plan.source+" · 仅起降点" : plan?.source??"—";
   $("#route").textContent=plan ? plan.origin+" → "+plan.destination : "等待航路";
+  $("#changes").textContent=plan?.procedureChanges?.length?"计划变化 · "+plan.procedureChanges.join(" · "):"";
   $("#procedures").textContent=plan ? [plan.sid,plan.star,plan.approach,plan.waypoints.length+" 点"].filter(Boolean).join(" · ") : "";
   $("ol").replaceChildren(...(plan?.waypoints||[]).map((f,i,all)=>{
     const row=document.createElement("li");
