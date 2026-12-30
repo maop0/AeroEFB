@@ -128,7 +128,7 @@ struct FlightDeck: View {
     private var map: some View {
         MovingMap(frame: plane, plan: route, airport: bridge.airport, following: $following,
                   orientation: orientation, fitRequest: fit, centerFix: selection, showTrail: trail,
-                  traffic: showTraffic ? bridge.traffic : nil, nearbyRequest: nearby)
+                  traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby)
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let a = plane?.avionics { Text(a.fcu).foregroundStyle(.cyan).bold() }

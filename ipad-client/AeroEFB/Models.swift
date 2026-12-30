@@ -28,6 +28,7 @@ struct Traffic: Decodable {
     struct Icon: Decodable, Hashable {
         let model: String
         let outline: [Int]
+        let spanM, lengthM: Double?
     }
     let ownIcon: Icon?
     struct Target: Decodable {

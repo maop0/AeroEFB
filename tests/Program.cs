@@ -55,6 +55,14 @@ Check(state.Read().Telemetry?.Sequence == 2, "recovery");
     Check(jumbo.Engines == 4 && narrow.Engines == 2 && jumbo.Outline.Length == narrow.Outline.Length + 12,
         "model overrides incorrect engine count and adds an outboard pod on each wing");
     Check(jumbo.Outline.Max() > narrow.Outline.Max(), "larger A380");
+    Check(jumbo is { SpanM: 79.75, LengthM: 72.72, Estimated: false } &&
+        narrow is { SpanM: 35.8, LengthM: 39.47, Estimated: false }, "nominal wing and fuselage dimensions");
+    Check(Math.Abs(jumbo.Outline[8] * jumbo.SpanM / jumbo.Outline.Max() - 7.14) < .2,
+        "A380 external fuselage width");
+    Check(AircraftIcon.Identify("A320 CEO", 2, 37, false).LengthM <
+        AircraftIcon.Identify("A321 CEO", 2, 37, false).LengthM, "variant-specific length");
+    Check(AircraftIcon.Identify("Custom", 2, 47, false) is { Estimated: true, SpanM: 47 },
+        "use simulator span on unrecognised aircraft");
     Check(AircraftIcon.Identify("Boeing 747-8", 2, 0, false).Engines == 4 &&
         AircraftIcon.Identify("A346", 2, 0, false).Engines == 4, "four-engine families");
     Check(AircraftIcon.Identify("Cessna 172", 0, 0, false).Engines == 1 &&

@@ -51,7 +51,11 @@ for (const [i,scan] of scans.entries()) {
     assert.ok(t.headingTrue>=0 && t.headingTrue<360);
     assert.ok(Number.isFinite(t.gsKt) && Number.isFinite(t.altitudeFt));
     assert.equal(typeof t.onGround,"boolean");
-    const {model,engines,outline}=t.icon;
+    const {model,engines,outline,spanM,lengthM}=t.icon;
+    assert.ok(spanM>0 && lengthM>0);
+    const span=Math.max(...outline.filter((_,i)=>i%2===0));
+    const length=Math.max(...outline.filter((_,i)=>i%2===1));
+    assert.ok(Math.abs(span/length-spanM/lengthM)<0.02,model+" silhouette aspect ratio");
     assert.ok(model && outline.length>=12 && outline.length%2===0);
     assert.ok(outline.every(n=>Number.isInteger(n) && Math.abs(n)<=250));
     if (/^(A380|A388|B747|A340)/.test(model)) assert.equal(engines,4);

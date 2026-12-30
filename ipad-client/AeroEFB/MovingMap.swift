@@ -15,6 +15,7 @@ struct MovingMap: UIViewRepresentable {
     var centerFix: Plan.Fix?
     var showTrail: Bool
     var traffic: Traffic?
+    var showTraffic: Bool
     var nearbyRequest: Int
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -54,7 +55,9 @@ struct MovingMap: UIViewRepresentable {
             }
             if let cached = images[icon] { return cached }
             let p = icon.outline
-            let result = UIGraphicsImageRenderer(size: CGSize(width: 50, height: 50)).image { renderer in
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 5
+            let result = UIGraphicsImageRenderer(size: CGSize(width: 50, height: 50), format: format).image { renderer in
                 let c = renderer.cgContext
                 c.translateBy(x: 25, y: 25)
                 c.rotate(by: .pi / 2) // Match the right-facing fallback symbol.
@@ -100,6 +103,7 @@ struct MovingMap: UIViewRepresentable {
         }
         private var pins: [UInt32: TrafficPin] = [:]
         private var trafficTime: String?
+        private var trafficVisible = true
         private var previousNearby = 0
         private let aircraft = MKPointAnnotation()
         private var activePlan: Plan?
@@ -158,7 +162,7 @@ struct MovingMap: UIViewRepresentable {
                 selected = view.centerFix
                 if let selected { map.setCenter(selected.coordinate, animated: false) }
             }
-            updateTraffic(map, view.frame == nil ? nil : view.traffic)
+            updateTraffic(map, view.frame == nil ? nil : view.traffic, view.showTraffic)
             guard let value = view.frame else {
                 if hasAircraft { map.removeAnnotation(aircraft) }
                 hasAircraft = false
@@ -209,14 +213,15 @@ struct MovingMap: UIViewRepresentable {
             rotate(map)
         }
 
-        private func updateTraffic(_ map: MKMapView, _ traffic: Traffic?) {
-            guard trafficTime != traffic?.timestamp else { return }
+        private func updateTraffic(_ map: MKMapView, _ traffic: Traffic?, _ visible: Bool) {
+            guard trafficTime != traffic?.timestamp || trafficVisible != visible else { return }
+            trafficVisible = visible
             trafficTime = traffic?.timestamp
             if ownIcon != traffic?.ownIcon {
                 ownIcon = traffic?.ownIcon
                 map.view(for: aircraft)?.image = image(ownIcon, own: true)
             }
-            let targets = traffic?.targets ?? []
+            let targets = visible ? (traffic?.targets ?? []) : []
             let ids = Set(targets.map(\.id))
             for id in pins.keys where !ids.contains(id) {
                 if let pin = pins.removeValue(forKey: id) { map.removeAnnotation(pin) }
@@ -238,11 +243,66 @@ struct MovingMap: UIViewRepresentable {
             }
         }
 
+        // Measure along the screen, including in heading-up mode where the
+        // axis-aligned visibleMapRect is wider than the viewport.
+        private func pointsPerMeter(_ map: MKMapView) -> CGFloat? {
+            guard airportID != nil, map.bounds.width > 0 else { return nil }
+            let mid = CGPoint(x: map.bounds.midX, y: map.bounds.midY)
+            let a = CLLocation(latitude: map.centerCoordinate.latitude, longitude: map.centerCoordinate.longitude)
+            let b = map.convert(CGPoint(x: mid.x + 50, y: mid.y), toCoordinateFrom: map)
+            let meters = a.distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+            return meters > 0 && meters.isFinite ? 50 / CGFloat(meters) : nil
+        }
+
+        private func size(_ icon: Traffic.Icon?, _ ppm: CGFloat?, minimum: CGFloat = 14) -> (scale: CGFloat, radius: CGFloat) {
+            guard let ppm, let icon, let span = icon.spanM, let length = icon.lengthM,
+                  let maxPoint = icon.outline.max(), maxPoint > 0 else { return (1, 25) }
+            let radius = max(minimum / 2, CGFloat(max(span, length)) * ppm / 2)
+            return (radius * 10 / CGFloat(maxPoint), radius)
+        }
+
+        private func position(_ view: TrafficView, _ pin: TrafficPin, _ bearing: Double, _ ppm: CGFloat?,
+                              minimum: CGFloat = 14) {
+            let metrics = size(pin.icon, ppm, minimum: minimum)
+            view.displayPriority = ppm == nil ? MKFeatureDisplayPriority(rawValue: 900) : .required
+            view.plane.transform = CGAffineTransform(rotationAngle: (pin.heading - bearing - 90) * .pi / 180)
+                .scaledBy(x: metrics.scale, y: metrics.scale)
+            view.label.center.y = 43 - metrics.radius - 9
+        }
+
         private func rotate(_ map: MKMapView) {
+            let ppm = pointsPerMeter(map)
+            let factor = size(ownIcon, ppm).scale
             map.view(for: aircraft)?.transform = CGAffineTransform(rotationAngle: (heading - map.camera.heading - 90) * .pi / 180)
-            for pin in pins.values {
-                guard let view = map.view(for: pin) as? TrafficView else { continue }
-                view.plane.transform = CGAffineTransform(rotationAngle: (pin.heading - map.camera.heading - 90) * .pi / 180)
+                .scaledBy(x: factor, y: factor)
+            let visible = pins.values.compactMap { pin -> (TrafficPin, TrafficView, CGPoint)? in
+                guard let view = map.view(for: pin) as? TrafficView else { return nil }
+                return (pin, view, map.convert(pin.coordinate, toPointTo: map))
+            }
+            var occupied: [CGRect] = []
+            if ppm != nil {
+                let own = map.convert(aircraft.coordinate, toPointTo: map)
+                let r = size(ownIcon, ppm).radius
+                occupied.append(CGRect(x: own.x-r, y: own.y-r, width: 2*r, height: 2*r))
+            }
+            for (pin, view, point) in visible {
+                var minimum: CGFloat = 14
+                if ppm != nil && size(pin.icon, ppm).radius <= 7 {
+                    for (other, _, p) in visible where other !== pin {
+                        minimum = min(minimum, max(8, hypot(p.x-point.x, p.y-point.y)-1))
+                    }
+                }
+                position(view, pin, map.camera.heading, ppm, minimum: minimum)
+                view.label.isHidden = false
+                let r = size(pin.icon, ppm, minimum: minimum).radius
+                occupied.append(CGRect(x: point.x-r, y: point.y-r, width: 2*r, height: 2*r))
+            }
+            if ppm != nil {
+                for (_, view, point) in visible {
+                    let rect = view.label.frame.offsetBy(dx: point.x-38, dy: point.y-43)
+                    view.label.isHidden = occupied.contains { $0.intersects(rect.insetBy(dx: 0, dy: 1)) }
+                    if !view.label.isHidden { occupied.append(rect) }
+                }
             }
         }
 
@@ -357,7 +417,7 @@ struct MovingMap: UIViewRepresentable {
                 view.annotation = pin
                 view.label.text = pin.title
                 view.plane.image = image(pin.icon)
-                view.plane.transform = CGAffineTransform(rotationAngle: (pin.heading - mapView.camera.heading - 90) * .pi / 180)
+                position(view, pin, mapView.camera.heading, pointsPerMeter(mapView))
                 return view
             }
             if point === aircraft {

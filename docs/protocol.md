@@ -20,6 +20,7 @@
 - telemetry 包含 UTC timestamp、position、speed、attitude、environment、onGround、paused、aircraft 和可空的 navigation。
 - traffic 独立于本机遥测推送，约 2 Hz。每次用 targets 全量替换旧列表。timestamp 为 UTC，targets 为空数组表示当前没有目标。超过 3 秒没有完整扫描或本机失效时推送不带 timestamp 的空列表，断线也应立即清空。旧版 Bridge 不发送此消息。
 - traffic.ownIcon 和 targets[].icon 可选。model 为模拟器模型代号或通用分类，engines 为图标使用的发动机数。outline 是机头朝上的右半轮廓，依次为 x、y 整数对，单位为 0.1 显示点，原点在中心，向右、向下为正。按逆序镜像 x 并闭合后按真航向旋转。缺失时使用通用标记。
+- 图标的 spanM、lengthM 为标称翼展和机长，单位为米。estimated 为 true 表示使用通用模型估计。机场图将未旋转轮廓的宽高映射到这两个尺寸，再根据比例尺和可读性下限统一缩放。旧版缺少尺寸时保留原显示尺寸。
 - 每个目标的 id 是当前模拟器会话中的对象编号，callsign 来自 ATC ID。lat、lon 和 headingTrue 为度，altitudeFt 为海拔英尺，gsKt 为地速节数，onGround 为布尔值。查询本机周围 100 公里内的飞机，排除本机、空呼号和无效坐标。来源为模拟器，可能同时包含 vPilot 与其他交通源。
 - position 使用 lat、lon 十进制度及 altitudeFt、indicatedFt、aglFt 英尺。speed 使用 iasKt、tasKt、gsKt 节，mach 和 verticalFpm 英尺每分。
 - attitude 中 headingTrue、headingMagnetic、trackTrue、pitch、bank 为度。environment 使用 windDirection、windSpeedKt、temperatureC。

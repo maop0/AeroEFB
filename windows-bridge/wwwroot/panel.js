@@ -132,14 +132,38 @@ function drawLayout() {
 function silhouette(spec) {
   if (!spec?.outline) return;
   const p=spec.outline, path=new Path2D();
-  let radius=0;
+  let halfSpan=0, halfLength=0;
   for (let i=0;i<p.length;i+=2) {
     path.lineTo(p[i]/10,p[i+1]/10);
-    radius=Math.max(radius,p[i]/10,Math.abs(p[i+1])/10);
+    halfSpan=Math.max(halfSpan,p[i]/10);
+    halfLength=Math.max(halfLength,Math.abs(p[i+1])/10);
   }
   for (let i=p.length-2;i>=0;i-=2) path.lineTo(-p[i]/10,p[i+1]/10);
   path.closePath();
-  return {path,radius};
+  return {path,halfSpan,halfLength,spanM:spec.spanM,lengthM:spec.lengthM};
+}
+
+function aircraftSize(shape,own=false,minimum=14) {
+  if (layout && shape?.spanM && shape.lengthM) {
+    // Same projection as runway widths. Apply one minimum to both axes.
+    const extent=Math.max(shape.spanM,shape.lengthM);
+    const diameter=Math.max(scale/layout.metresPerDegree*extent,minimum);
+    const px=diameter/extent;
+    return {sx:px*shape.spanM/(2*shape.halfSpan),sy:px*shape.lengthM/(2*shape.halfLength),
+            radius:diameter/2};
+  }
+  const size=own ? 1 : shape ? Math.min(1.35,Math.max(.73,Math.sqrt(scale/14000))) : .58;
+  return {sx:size,sy:size,radius:(shape?Math.max(shape.halfSpan,shape.halfLength):19)*size};
+}
+
+function drawAircraft(shape,heading,x,y,{sx,sy},color) {
+  ctx.save();
+  ctx.translate(x,y);ctx.rotate(heading*rad);
+  ctx.scale(sx,sy);
+  ctx.lineWidth=(layout?1.4:2.2)/Math.max(sx,sy);
+  ctx.strokeStyle="#071624";ctx.fillStyle=color;
+  const path=shape?.path??icon;
+  ctx.stroke(path);ctx.fill(path);ctx.restore();
 }
 function updateTraffic(value) {
   if (!value) ownIcon=undefined;
@@ -157,7 +181,7 @@ function drawTraffic(placed) {
   visibleTargets=[];
   if (!plane || !showTraffic || !traffic?.length) return;
   const [ownX,ownY]=loc(xy(plane.position));
-  const ownRadius=ownIcon?.radius??21;
+  const ownRadius=aircraftSize(ownIcon,true).radius;
   const occupied=[{x:ownX,y:ownY,w:ownRadius,h:ownRadius},...placed.map(p=>({x:p.x,y:p.y-15,w:34,h:10}))];
   const w=width(), h=height();
   ctx.save();
@@ -165,16 +189,28 @@ function drawTraffic(placed) {
   ctx.lineJoin="round";ctx.strokeStyle="#071624";ctx.fillStyle="#ffcf75";
   for (const t of traffic) {
     const [x,y]=loc(xy(t));
-    const size=t.shape ? Math.min(1.35,Math.max(.73,Math.sqrt(scale/14000))) : .58;
-    const radius=Math.ceil((t.shape?.radius??19)*size);
+    const size=aircraftSize(t.shape);
+    const radius=Math.ceil(size.radius);
     if (x < -radius || y < -radius || x > w+radius || y > h+radius) continue;
-    visibleTargets.push({x,y,t,radius});
+    visibleTargets.push({x,y,t,radius,size});
+  }
+  for (const item of visibleTargets) {
+    const {x,y,t}=item;
+    // Only reduce the readability floor. Never shrink a true-scale airframe
+    // or move a plane away from the stand where the simulator put it.
+    if (layout && item.radius<=7) {
+      let minimum=Math.min(14,2*(Math.hypot(ownX-x,ownY-y)-ownRadius-1));
+      for (const other of visibleTargets) {
+        if (item===other) continue;
+        const gap=Math.hypot(other.x-x,other.y-y)-1;
+        minimum=Math.min(minimum,other.size.radius<=7 ? gap : 2*(gap-other.size.radius));
+      }
+      item.size=aircraftSize(t.shape,false,Math.max(8,minimum));
+      item.radius=Math.ceil(item.size.radius);
+    }
+    const {size,radius}=item;
     occupied.push({x,y,w:radius,h:radius});
-    ctx.save();ctx.translate(x,y);ctx.rotate(t.headingTrue*rad);
-    ctx.scale(size,size);ctx.lineWidth=2.4/size;
-    if (t.id===selectedTarget) ctx.fillStyle="#fff";
-    const path=t.shape?.path??icon;
-    ctx.stroke(path);ctx.fill(path);ctx.restore();
+    drawAircraft(t.shape,t.headingTrue,x,y,size,t.id===selectedTarget?"#fff":"#ffcf75");
   }
   ctx.lineWidth=4;
   for (const {x,y,t,radius} of visibleTargets) {
@@ -276,11 +312,7 @@ function draw() {
       ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,-120);
       ctx.setLineDash([7,5]);ctx.lineWidth=2;ctx.strokeStyle="#55edff";ctx.stroke();ctx.restore();
     }
-    ctx.save();
-    ctx.translate(...loc(xy(plane.position)));ctx.rotate(plane.attitude.headingTrue*rad);
-    ctx.fillStyle="#55edff";ctx.strokeStyle="#09233a";ctx.lineWidth=2;
-    const path=ownIcon?.path??icon;
-    ctx.stroke(path);ctx.fill(path);ctx.restore();
+    drawAircraft(ownIcon,plane.attitude.headingTrue,...loc(xy(plane.position)),aircraftSize(ownIcon,true),"#55edff");
   }
   for (const id of ["fit","follow"]) $("#"+id).classList.toggle("active",mode===id);
 }
