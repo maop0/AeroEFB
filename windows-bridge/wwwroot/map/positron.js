@@ -24,6 +24,10 @@ function airportStyle(style) {
       {"line-color":"#fff","line-width":width(.85,2),"line-dasharray":[6,5]})
   ];
   const layers = style.layers.filter(l=>l["source-layer"]!=="aeroway");
+  // Jet bridges mapped as numbered footways otherwise get road shields
+  // alongside the matching gate labels. Keep shields on actual roads.
+  const shields=layers.find(l=>l.id==="highway-shield-non-us");
+  if (shields) shields.filter=["all",shields.filter??true,["!=",["get","subclass"],"footway"]];
   const building = layers.find(l=>l["source-layer"]==="building" && l.type==="fill");
   if (building) {
     // The building layer has no airport tag. Retain Positron at city scale,

@@ -140,9 +140,15 @@ function drawAirportLabels(online) {
     const half=Math.ceil(ctx.measureText(text).width/2)+3;
     if (!end && placed.some(p=>Math.abs(p.y-y)<size+5 && Math.abs(p.x-x)<p.half+half+2)) return;
     placed.push({x,y,half});
-    ctx.fillStyle=end?"#19354f":taxi?"#ffda67":"#ffffffed";
-    ctx.fillRect(x-half,y-size/2-2,half*2,size+4);
-    ctx.fillStyle=end?(text===layout?.runway?"#55edff":"white"):taxi?"#272513":"#064f7b";
+    if (taxi) {
+      ctx.lineWidth=3;
+      ctx.strokeStyle="#fff";
+      ctx.strokeText(text,x,y+.5);
+    } else {
+      ctx.fillStyle=end?"#19354f":"#ffffffed";
+      ctx.fillRect(x-half,y-size/2-2,half*2,size+4);
+    }
+    ctx.fillStyle=end?(text===layout?.runway?"#55edff":"white"):taxi?"#172638":"#064f7b";
     ctx.fillText(text,x,y+.5);
   }
   const strips=[];
