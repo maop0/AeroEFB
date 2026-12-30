@@ -19,6 +19,7 @@ static class StreamApi
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
         long lastPlan = -1, lastSequence = -1;
         Status? prior = null;
+        Traffic? lastTraffic = null;
         int heartbeat = 0;
         async Task Write(object message)
         {
@@ -47,6 +48,12 @@ static class StreamApi
                 {
                     await Write(frame);
                     lastSequence = frame.Sequence;
+                }
+                if (current.Traffic != lastTraffic)
+                {
+                    lastTraffic = current.Traffic;
+                    if (lastTraffic != null) await Write(lastTraffic);
+                    else await Write(new { type = "traffic", version = 1, targets = Array.Empty<TrafficTarget>() });
                 }
             } while (await timer.WaitForNextTickAsync(lifetime.Token));
         }

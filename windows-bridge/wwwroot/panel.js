@@ -14,6 +14,8 @@ const xy = fix => [fix.lon,merc(fix.lat)];
 let plane, plan, land = [], trail = [], last = 0, socket, legs = [];
 let focus = [126,32], scale = 1, mode = "fit", drag;
 let layout, layoutRequest;
+let traffic, showTraffic = true, visibleTargets = [], selectedTarget;
+const icon = new Path2D("M0 -19 Q3 -18 3 -9 L3 -4 17 5 17 8 3 4 2 12 7 15 7 17 0 16 -7 17 -7 15 -2 12 -3 4 -17 8 -17 5 -3 -4 -3 -9 Q-3 -18 0 -19");
 const clock = date => date.toISOString().slice(11,19) + " Z";
 const width = () => canvas.clientWidth, height = () => canvas.clientHeight;
 const loc = ([lon,y]) => [width()/2 + wrap(lon-focus[0])*scale, height()/2 - (y-focus[1])*scale];
@@ -32,10 +34,15 @@ function greatCircle(a,b) {
   });
 }
 
+function localScale() {
+  // Show about 2 NM across the short side on the ground, 50 NM in flight.
+  const lat=Math.min(Math.abs(plane.position.lat),85);
+  return Math.min(width(),height())*60*Math.cos(lat*rad)/(plane.onGround?2:50);
+}
 function fit(points = (plan?.waypoints || []).map(xy), minSpan = .1) {
   if (!points.length) {
     if (plane) focus = xy(plane.position);
-    scale = width()/24;
+    scale = plane ? localScale() : width()/24;
     return;
   }
   const x = points.map(p => points[0][0]+wrap(p[0]-points[0][0])), y = points.map(p=>p[1]);
@@ -122,6 +129,49 @@ function drawLayout() {
     }
   }
 }
+function updateTraffic(value) {
+  traffic=value;
+  $("#traffic span").textContent=traffic?.length??"—";
+  const target=traffic?.find(t=>t.id===selectedTarget);
+  if (!target || !showTraffic) selectedTarget=undefined;
+  $("#target").hidden=selectedTarget==null;
+  if (target) $("#target").textContent=target.callsign+"  ·  "+(target.onGround?"地面":Math.round(target.altitudeFt)+" ft")+
+    "  ·  "+Math.round(target.gsKt)+" kt  ·  "+(Math.round(target.headingTrue)%360)+"°T    ×";
+  draw();
+}
+
+function drawTraffic(placed) {
+  visibleTargets=[];
+  if (!plane || !showTraffic || !traffic?.length) return;
+  const [ownX,ownY]=loc(xy(plane.position));
+  const occupied=[{x:ownX,y:ownY,w:21,h:21},...placed.map(p=>({x:p.x,y:p.y-15,w:34,h:10}))];
+  const w=width(), h=height();
+  ctx.save();
+  ctx.font="bold 12px Consolas, monospace";ctx.textAlign="center";
+  ctx.lineJoin="round";ctx.strokeStyle="#071624";ctx.fillStyle="#ffcf75";
+  for (const t of traffic) {
+    const [x,y]=loc(xy(t));
+    if (x < -12 || y < -12 || x > w+12 || y > h+12) continue;
+    visibleTargets.push({x,y,t});
+    occupied.push({x,y,w:11,h:11});
+    ctx.save();ctx.translate(x,y);ctx.rotate(t.headingTrue*rad);
+    ctx.scale(.58,.58);ctx.lineWidth=5;
+    if (t.id===selectedTarget) ctx.fillStyle="#fff";
+    ctx.stroke(icon);ctx.fill(icon);ctx.restore();
+  }
+  ctx.lineWidth=4;
+  for (const {x,y,t} of visibleTargets) {
+    const half=ctx.measureText(t.callsign).width/2+4;
+    for (const [cx,cy] of [[x,y-21],[x,y+21],[x+half+13,y],[x-half-13,y]]) {
+      if (cx<half || cx>w-half || cy<10 || cy>h-10 ||
+          occupied.some(p=>Math.abs(p.x-cx)<p.w+half && Math.abs(p.y-cy)<p.h+9)) continue;
+      occupied.push({x:cx,y:cy,w:half,h:9});
+      ctx.strokeText(t.callsign,cx,cy+4);ctx.fillText(t.callsign,cx,cy+4);
+      break;
+    }
+  }
+  ctx.restore();
+}
 function draw() {
   if (mode==="fit") fit();
   if (mode==="follow" && plane) focus = xy(plane.position);
@@ -199,6 +249,7 @@ function draw() {
     ctx.textAlign="center";ctx.lineWidth=5;ctx.strokeStyle="#0a1829";ctx.fillStyle=i===next?"#ff9be3":"#edf3fd";
     ctx.strokeText(f.ident,x,y-16);ctx.fillText(f.ident,x,y-16);
   });
+  drawTraffic(placed);
   if (plane) {
     const a=plane.avionics;
     if (!layout && a?.selector==="HDG" && !a.managed && a.selectedDegrees!=null) {
@@ -210,7 +261,6 @@ function draw() {
     ctx.save();
     ctx.translate(...loc(xy(plane.position)));ctx.rotate(plane.attitude.headingTrue*rad);
     ctx.fillStyle="#55edff";ctx.strokeStyle="#09233a";ctx.lineWidth=2;
-    const icon=new Path2D("M0 -19 Q3 -18 3 -9 L3 -4 17 5 17 8 3 4 2 12 7 15 7 17 0 16 -7 17 -7 15 -2 12 -3 4 -17 8 -17 5 -3 -4 -3 -9 Q-3 -18 0 -19");
     ctx.stroke(icon);ctx.fill(icon);ctx.restore();
   }
   for (const id of ["fit","follow"]) $("#"+id).classList.toggle("active",mode===id);
@@ -259,8 +309,6 @@ function render() {
   draw();
 }
 function route(value) {
-  if (layout) mode="fit";
-  clearLayout();
   plan = value;
   legs = (plan?.waypoints || []).map((f,i,all)=>i ? greatCircle(all[i-1],f) : []);
   $("#source").textContent=plan?.endpointsOnly ? plan.source+" · 仅起降点" : plan?.source??"—";
@@ -295,6 +343,8 @@ function route(value) {
   render();
 }
 function connect() {
+  const airport=new URLSearchParams(location.search).get("airport")?.toUpperCase();
+  let openAirport=airport && /^[A-Z0-9]{4}$/.test(airport);
   socket=new WebSocket("ws://"+location.host+"/api/v1/stream");
   last=Date.now();
   socket.onmessage=e=>{
@@ -307,8 +357,15 @@ function connect() {
       $("#link").classList.toggle("off",!msg.valid);
       $("#link").textContent=({paused:"暂停",running:"已连接",sdkMissing:"未找到 SDK",menu:"等待飞行",stale:"数据过期",disconnected:"等待模拟器"})[msg.state]??"等待数据";
       $("#warn").textContent=msg.planError??"";
-      if (!msg.valid) { plane=null; trail=[];render(); }
+      if (openAirport && msg.valid) {
+        openAirport=false;
+        $("#airport input").value=airport;
+        showLayout(airport);
+      }
+      if (!msg.connected && layoutRequest) { clearLayout();mode="fit"; }
+      if (!msg.valid) { plane=null; trail=[];updateTraffic();render(); }
     } else if (msg.type==="flightplan") route(msg.plan);
+    else if (msg.type==="traffic") updateTraffic(msg.timestamp ? msg.targets : undefined);
     else if (msg.type==="telemetry") {
       if (plane && Math.abs(wrap(plane.position.lon-msg.position.lon))>2) trail=[];
       plane=msg;
@@ -317,20 +374,39 @@ function connect() {
     }
   };
   socket.onclose=()=>{
-    plane=null;trail=[];route(null);
+    if (layoutRequest) { clearLayout();mode="fit"; }
+    plane=null;trail=[];updateTraffic();route(null);
     $("#link").textContent="正在重连";$("#link").classList.add("off");
     setTimeout(connect,2000);
   };
 }
 $("#fit").onclick=()=>{clearLayout();mode="fit";draw();};
 $("#follow").onclick=()=>{mode="follow";draw();};
+$("#near").onclick=()=>{if (plane) {mode="follow";scale=localScale();draw();}};
+$("#airport").onsubmit=e=>{e.preventDefault();showLayout($("#airport input").value.toUpperCase());};
+$("#traffic").onclick=()=>{
+  showTraffic=!showTraffic;
+  $("#traffic").setAttribute("aria-pressed",String(showTraffic));
+  updateTraffic(traffic);
+};
+$("#target").onclick=()=>{selectedTarget=undefined;updateTraffic(traffic);};
 function zoom(amount){
   if(mode==="fit")mode="pan";
-  scale=Math.min(layout?260000:12000,Math.max(layout?500:width()/355,scale*amount));draw();
+  scale=Math.min(260000,Math.max(layout?500:width()/355,scale*amount));draw();
 }
 $("#in").onclick=()=>zoom(1.5);$("#out").onclick=()=>zoom(1/1.5);
 canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.8:1.25);};
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,...focus];};
+canvas.onpointerup=e=>{
+  if (!drag || Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>5) return;
+  let nearest=16;
+  selectedTarget=undefined;
+  for (const {x,y,t} of visibleTargets) {
+    const distance=Math.hypot(x-e.offsetX,y-e.offsetY);
+    if (distance<nearest) {nearest=distance;selectedTarget=t.id;}
+  }
+  updateTraffic(traffic);
+};
 canvas.onpointermove=e=>{
   if (!drag) return;
   mode="pan";focus=[wrap(drag[2]+(drag[0]-e.clientX)/scale),drag[3]+(e.clientY-drag[1])/scale];draw();

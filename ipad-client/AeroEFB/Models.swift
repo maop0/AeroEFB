@@ -24,6 +24,22 @@ struct Status: Decodable {
     }
 }
 
+struct Traffic: Decodable {
+    struct Target: Decodable {
+        let id: UInt32
+        let callsign: String
+        let lat, lon, altitudeFt, headingTrue, gsKt: Double
+        let onGround: Bool
+        var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
+        var detail: String {
+            let altitude = onGround ? "地面" : String(format: "%.0f ft", altitudeFt)
+            return altitude + String(format: " · %.0f kt · %03d°T", gsKt, Int(headingTrue.rounded()) % 360)
+        }
+    }
+    let timestamp: String?
+    let targets: [Target]
+}
+
 struct Telemetry: Decodable {
     struct Avionics: Decodable {
         struct Guidance: Decodable {

@@ -25,6 +25,44 @@ clock.Advance(3);
 Check(state.Read() is { Telemetry: null, Status.State: "stale", Status.Valid: false }, "expire without replay");
 state.Publish(frame);
 Check(state.Read().Telemetry?.Sequence == 2, "recovery");
+{
+    static byte[] TrafficReply(uint request, uint entry, uint count, uint id, string callsign,
+                        bool user = false, double latitude = 51.47)
+    {
+        using var stream = new MemoryStream(new byte[128]);
+        using var w = new BinaryWriter(stream);
+        foreach (uint word in new uint[] { 128, 1, 9, request, id, 7, 0, entry, count, 8 }) w.Write(word);
+        foreach (double value in new[] { user ? 1.0 : 0, latitude, -0.47, 97, -90, 4.5, 1 }) w.Write(value);
+        w.Write(Encoding.ASCII.GetBytes(callsign));
+        return stream.ToArray();
+    }
+    var scan = new TrafficScan();
+    var old = scan.Begin(100);
+    var request = scan.Begin(1600);
+    Check(scan.Receive(TrafficReply(old, 1, 1, 123, "LATE")) == null, "ignore late traffic");
+    var other = TrafficReply(request, 2, 4, 42, "BAW211");
+    Check(scan.Receive(other.AsSpan(0,127)) == null, "ignore truncated traffic");
+    Check(scan.Receive(other) == null && scan.Receive(other) == null, "duplicate traffic entry");
+    Check(scan.Receive(TrafficReply(request, 1, 4, 540672, "B-5913", true)) == null, "exclude actual ownship ID");
+    Check(scan.Receive(TrafficReply(request, 4, 4, 43, "INVALID", latitude: double.NaN)) == null, "wait for full scan");
+    var targets = scan.Receive(TrafficReply(request, 3, 4, 44, ""));
+    Check(targets is [{ Id: 42, Callsign: "BAW211", Lat: 51.47, Lon: -0.47, HeadingTrue: 270,
+        AltitudeFt: 97, GsKt: 4.5, OnGround: true }], "traffic fields and filtering");
+    state.PublishTraffic(targets!);
+    Check(state.Read().Traffic?.Targets.Length == 1, "publish nearby aircraft");
+    clock.Advance(2);
+    state.Publish(frame);
+    clock.Advance(1);
+    Check(state.Read() is { Traffic: null, Status.Valid: true }, "traffic expires separately from telemetry");
+    Check(scan.Receive(TrafficReply(scan.Begin(2100), 1, 1, 540672, "B-5913", true)) is [], "empty sky");
+    request = scan.Begin(2600);
+    scan.Reset();
+    Check(scan.Receive(TrafficReply(request, 1, 1, 17, "OLD")) == null, "menu cancels traffic scan");
+    state.PublishTraffic(targets!);
+    state.Invalidate("menu", true);
+    state.Publish(frame);
+    Check(state.Read().Traffic == null, "no traffic replay after menu");
+}
 var east = new Point(0, 179);
 var west = new Point(0, -179);
 Check(Math.Abs(east.Distance(west) - 120.08) < .1, "shortest Pacific crossing");

@@ -74,6 +74,7 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
     Aircraft aircraft = new("MSFS 2024", "");
     long lastResponse = Environment.TickCount64, lastCheck, lastPublish;
     readonly RouteFacilities routes = new(sim);
+    readonly TrafficScan traffic = new();
     readonly AvionicsLink link = new(sim, state, airports);
     readonly RouteFiles files = new(RouteFiles.DefaultRoot);
     RouteFiles.Version? lastFile;
@@ -98,6 +99,7 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
         Check(SimConnect_SubscribeToSystemEvent(sim, SimEvent, "Sim"));
         Check(SimConnect_SubscribeToSystemEvent(sim, PlanEvent, "FlightPlanActivated"));
         Check(SimConnect_SubscribeToSystemEvent(sim, ClearEvent, "FlightPlanDeactivated"));
+        TrafficScan.Configure(sim);
         airports.Configure(sim);
         routes.Configure();
         link.Subscribe();
@@ -221,11 +223,13 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                     }
                     if (camera is 0 or 10 or 11 or 12 or 13 or 19 or 30 or 31 or 32 or 33 or 35)
                     {
+                        traffic.Reset();
                         link.Reset();
                         state.Invalidate("menu", true);
                     }
                     else if (frame.Position.IndicatedFt < -10000 || !frame.Position.Valid)
                     {
+                        traffic.Reset();
                         link.Reset();
                         state.Invalidate("waiting", true);
                     }
@@ -240,8 +244,12 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                                     ? ApproachGuidance.Decode(guidanceData, instruments.IlsMhz) : null
                             };
                         state.Publish(frame with { Avionics = instruments });
+                        if (sim != 0) traffic.Tick(sim, lastResponse);
                     }
                 }
+                break;
+            case 9 when running:
+                if (traffic.Receive(data) is { } targets) state.PublishTraffic(targets);
                 break;
             case 15 when data.Length >= 24:
                 lastResponse = Environment.TickCount64;
@@ -264,6 +272,7 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
         running = value;
         if (!running)
         {
+            traffic.Reset();
             link.Reset();
             avionics = null;
             guidanceData = null;

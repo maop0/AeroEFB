@@ -48,6 +48,7 @@ final class Discovery: NSObject, ObservableObject, NetServiceBrowserDelegate, Ne
 final class Bridge: ObservableObject {
     private struct Envelope: Decodable { let type: String; let version: Int; let plan: Plan? }
     @Published private(set) var frame: Telemetry?
+    @Published private(set) var traffic: Traffic?
     @Published private(set) var status: Status?
     @Published private(set) var plan: Plan?
     @Published private(set) var airport: Airport?
@@ -79,6 +80,7 @@ final class Bridge: ObservableObject {
 
     private func reset() {
         frame = nil
+        traffic = nil
         status = nil
         plan = nil
         clearLayout()
@@ -125,7 +127,7 @@ final class Bridge: ObservableObject {
                         case "status":
                             let value = try self.decoder.decode(Status.self, from: data)
                             self.status = value
-                            if !value.valid { self.frame = nil }
+                            if !value.valid { self.frame = nil; self.traffic = nil }
                             if !value.connected && self.airport != nil { self.clearLayout() }
                             if !stored {
                                 self.saveFailed = !destination.save()
@@ -133,6 +135,9 @@ final class Bridge: ObservableObject {
                             }
                             backoff = 1
                         case "flightplan": self.plan = envelope.plan
+                        case "traffic":
+                            let value = try self.decoder.decode(Traffic.self, from: data)
+                            self.traffic = value.timestamp == nil ? nil : value
                         case "telemetry": self.frame = try self.decoder.decode(Telemetry.self, from: data)
                         default: break
                         }

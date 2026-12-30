@@ -7,6 +7,7 @@
 | GET /api/v1/status | 返回 mode、connected、valid、state、planRevision、planError |
 | GET /api/v1/aircraft | 当前 title、callsign，无有效帧时 503 |
 | GET /api/v1/telemetry | 最新遥测，无有效帧时 503 |
+| GET /api/v1/traffic | 附近飞机完整快照，无有效遥测时 503，尚无数据、过期或演示模式时 204 |
 | GET /api/v1/avionics | 机型航电，未适配或航电过期时 204，无有效遥测时 503 |
 | GET /api/v1/avionics/route | 仅返回最近的航电应答（未经导航库展开），无应答或已过期时 204，无有效遥测时 503 |
 | GET /api/v1/flightplan | 当前航路，没有可用航路时 204 |
@@ -17,6 +18,8 @@
 连接后依次推送 status、flightplan 和可用的 telemetry。状态变化时立即推送，平时每秒发送一次心跳。航路变更按 revision 发送，plan 为 null 时清空。遥测按约 10 Hz 抽取最新帧，不累计回放旧帧。sequence 在进程内单调增加，重启可归零。3 秒无新采样则 valid 为 false，仪表清空。iPad 连续 4 秒收不到消息时重连，重试间隔从 1 秒递增至 8 秒。
 
 - telemetry 包含 UTC timestamp、position、speed、attitude、environment、onGround、paused、aircraft 和可空的 navigation。
+- traffic 独立于本机遥测推送，约 2 Hz。每次用 targets 全量替换旧列表。timestamp 为 UTC，targets 为空数组表示当前没有目标。超过 3 秒没有完整扫描或本机失效时推送不带 timestamp 的空列表，断线也应立即清空。旧版 Bridge 不发送此消息。
+- 每个目标的 id 是当前模拟器会话中的对象编号，callsign 来自 ATC ID。lat、lon 和 headingTrue 为度，altitudeFt 为海拔英尺，gsKt 为地速节数，onGround 为布尔值。查询本机周围 100 公里内的飞机，排除本机、空呼号和无效坐标。来源为模拟器，可能同时包含 vPilot 与其他交通源。
 - position 使用 lat、lon 十进制度及 altitudeFt、indicatedFt、aglFt 英尺。speed 使用 iasKt、tasKt、gsKt 节，mach 和 verticalFpm 英尺每分。
 - attitude 中 headingTrue、headingMagnetic、trackTrue、pitch、bank 为度。environment 使用 windDirection、windSpeedKt、temperatureC。
 - navigation.index 是目标航点在 waypoints 中的零基下标。method 为 GPS、EST、DEMO、FMGS EST、DIR EST 或 TRACK EST。带 EST 的结果均为推算。DIR EST 表示从飞机位置画虚线到目标，保留原计划并跳过该点以前的连线。TRACK EST 根据空中位置和真航迹顺序过点。distanceNm 为海里，etaUtc 在暂停或地速过低时为空。

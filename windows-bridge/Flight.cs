@@ -127,12 +127,14 @@ record Status(string Mode, bool Connected, bool Valid, string State, long PlanRe
 record AvionicsReport(DateTimeOffset ReceivedUtc, string Source, string Origin, string Destination,
     string? DepartureRunway, string? ArrivalRunway, string? Cruise, FlightPlans.Procedures Procedures,
     FlightPlans.Leg[] Legs, bool TrailingDiscontinuity);
-record Snapshot(Status Status, Telemetry? Telemetry, FlightPlan? Plan, AvionicsReport? Report = null);
+record Snapshot(Status Status, Telemetry? Telemetry, FlightPlan? Plan, AvionicsReport? Report = null, Traffic? Traffic = null);
 
 sealed class FlightState(Options options, TimeProvider clock)
 {
     readonly Lock gate = new();
     Telemetry? latest;
+    Traffic? traffic;
+    long trafficArrived;
     long sequence, revision, arrived;
     FlightPlan? simulatorPlan;
     FlightPlan? mcduPlan;
@@ -164,7 +166,18 @@ sealed class FlightState(Options options, TimeProvider clock)
                 mcduPlan.Unresolved is { Length: > 0 } missing ? "航电未解析 " + string.Join("、",missing.Take(10)) : null);
             return new(status, valid ? latest : null, Plan,
                 valid && latest?.Avionics != null && report != null &&
-                clock.GetUtcNow() - report.ReceivedUtc < TimeSpan.FromSeconds(18) ? report : null);
+                clock.GetUtcNow() - report.ReceivedUtc < TimeSpan.FromSeconds(18) ? report : null,
+                valid && traffic != null && clock.GetElapsedTime(trafficArrived) < TimeSpan.FromSeconds(3) ? traffic : null);
+        }
+    }
+
+    public void PublishTraffic(TrafficTarget[] targets)
+    {
+        lock (gate)
+        {
+            if (latest == null) return;
+            traffic = new(clock.GetUtcNow(), targets);
+            trafficArrived = clock.GetTimestamp();
         }
     }
 
@@ -173,6 +186,7 @@ sealed class FlightState(Options options, TimeProvider clock)
         lock (gate)
         {
             latest = null;
+            traffic = null;
             report = null;
             SetMcduPlan(null);
             tracker = new();

@@ -15,9 +15,13 @@
   </header>
   <main>
     <section>
-      <canvas aria-label="飞机位置与航路"></canvas>
+      <canvas aria-label="本机、附近飞机与航路"></canvas>
       <div class="tools"><button id="fit">全航路</button><button id="follow">跟随</button>
+        <button id="near" title="放大到本机附近并跟随">近场</button>
+        <button id="traffic" aria-pressed="true" title="显示或隐藏附近飞机，含 vPilot 注入的 VATSIM 流量。数字为 100 公里内的总数">附近飞机 <span>—</span></button>
+        <form id="airport"><input aria-label="机场 ICAO" placeholder="ICAO" maxlength="4" pattern="[A-Za-z0-9]{4}" required autocomplete="off"><button>机场图</button></form>
         <span id="surface" role="status"></span></div>
+      <button id="target" hidden title="关闭飞机详情"></button>
       <div class="zoom"><button id="in" aria-label="放大">+</button><button id="out" aria-label="缩小">−</button></div>
       <div id="pos">—</div><small>Natural Earth · 仅供模拟飞行使用</small>
     </section>

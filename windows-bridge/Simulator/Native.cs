@@ -26,6 +26,8 @@ static class Native
         uint type = 4, float epsilon = 0, uint id = uint.MaxValue);
     [DllImport(Library)] public static extern int SimConnect_RequestDataOnSimObject(nint sim, uint request, uint definition,
         uint obj, uint period, uint flags = 0, uint origin = 0, uint interval = 0, uint limit = 0);
+    [DllImport(Library)] public static extern int SimConnect_RequestDataOnSimObjectType(nint sim, uint request,
+        uint definition, uint radiusMeters, uint type);
     [DllImport(Library)] public static extern int SimConnect_SubscribeToSystemEvent(nint sim, uint id, string name);
     [DllImport(Library)] public static extern int SimConnect_RequestSystemState(nint sim, uint request, string name);
     [DllImport(Library)] public static extern int SimConnect_SubscribeToCommBusEvent(nint sim, uint eventId, string eventName);

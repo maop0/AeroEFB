@@ -46,6 +46,14 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 
 在源码根目录下将 `.\AeroEFB.Bridge.exe` 替换为 `dotnet run --project windows-bridge --` 即可。Bridge 每 3 秒重试连接。进入驾驶舱后应开始推送数据。初始化时若找不到 DLL，安装后重新启动 Bridge。仅连接本机时省略 `--lan` 及其地址。无需修改模拟器的远程 SimConnect 配置。
 
+### 附近飞机与 VATSIM
+
+vPilot 已将附近的飞机加载到游戏后，Bridge 通过 [SimConnect](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_requestdataonsimobjecttype/) 读取它们的位置，无需额外登录。已在 MSFS 2024 的 EGLL 地面航班与 vPilot 观察者模式下验证。每约半秒查询本机周围 100 公里内有呼号的飞机，范围还受 vPilot 的注入距离和数量限制。若启用了其他交通源，图层也可能包含 AI 飞机。没有加载到游戏里的 VATSIM 玩家不会显示。
+
+- 网页和 iPad 地图默认开启「附近飞机」。青色代表本机，黄色代表其他飞机。点飞机可查看呼号、地面状态或海拔、地速和真航向。计数包含视野外的目标。密集处放大查看。
+- 网页点「近场」放大并跟随本机。即使没有航路，也可输入四位机场代码后点「机场图」，例如[直接打开 EGLL](http://127.0.0.1:8380/?airport=EGLL)。点「附近飞机」切换图层。
+- iPad 用左上角「附近飞机」进入近场，罗盘菜单可关闭图层。在机场页输入 ICAO 可查看地面布局。旧版 Bridge 和演示模式不提供附近飞机。
+
 ### 航路来源
 
 | 来源 | 行为 |
@@ -101,7 +109,7 @@ LOC 和 G/S 独立显示模拟器 AP 的预位、截获或未知。Bridge 校验
 - 地图支持拖动、双指缩放、北向上、航迹向上和机头向上。罗盘菜单控制朝向和航迹开关。底栏可横向滚动，点高度切换海拔与指示高度。MapKit 底图可能需要联网，遥测和用户航图走本地。
 - 机场页可选择起降机场或输入 ICAO。真实模式按需读取 SimConnect 设施，显示跑道、滑行道中心线和机位，机场页可查看频率。图上线宽为显示样式。演示模式只有 VHHH 和 RJAA 的虚构示意图。机场设施的完整度、位置和机位编号仍需对照安装的地景验证。
 - 航图库可填写机场、选择 SID、STAR、ILS、TAXI 等类别，导入自己有权使用的未加密 PDF。支持搜索、收藏、标签、宽屏分屏、缩放和 Pencil 手写。PDF 与每页笔迹分开保存在应用的 Documents/Charts 目录，不会在无地理参考的航图上叠加飞机。
-- 当前是控制台 Bridge 和本机网页。WPF 托盘、二维码配对、独立机型 FMS 适配、精确滑行引导、地理配准、在线航图库、VATSIM、天气预报和飞行记录属于后续开发范围。
+- 当前是控制台 Bridge 和本机网页。WPF 托盘、二维码配对、独立机型 FMS 适配、精确滑行引导、地理配准、在线航图库、全球 VATSIM 网络视图、天气预报和飞行记录属于后续开发范围。
 
 ## 构建和验证
 

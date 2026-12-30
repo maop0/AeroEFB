@@ -30,6 +30,8 @@ struct FlightDeck: View {
     @State private var following = true
     @State private var orientation = Orientation.north
     @State private var trail = true
+    @State private var showTraffic = true
+    @State private var nearby = 0
     @State private var pairing = false
     @State private var fit = 0
     @State private var selection: Plan.Fix?
@@ -125,7 +127,8 @@ struct FlightDeck: View {
 
     private var map: some View {
         MovingMap(frame: plane, plan: route, airport: bridge.airport, following: $following,
-                  orientation: orientation, fitRequest: fit, centerFix: selection, showTrail: trail)
+                  orientation: orientation, fitRequest: fit, centerFix: selection, showTrail: trail,
+                  traffic: showTraffic ? bridge.traffic : nil, nearbyRequest: nearby)
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let a = plane?.avionics { Text(a.fcu).foregroundStyle(.cyan).bold() }
@@ -139,6 +142,13 @@ struct FlightDeck: View {
                             .foregroundStyle(.cyan).monospacedDigit()
                     }
                     if let plan = route { Text(plan.sourceLabel) }
+                    if let traffic = bridge.traffic, showTraffic {
+                        Button("附近飞机 \(traffic.targets.count) · 近场") {
+                            selection = nil
+                            following = true
+                            nearby += 1
+                        }.foregroundStyle(.yellow)
+                    }
                     if let layout = bridge.airport {
                         Button("\(layout.icao) · \(layout.source)   ×") { bridge.clearLayout() }
                     }
@@ -152,7 +162,8 @@ struct FlightDeck: View {
                             Button(mode.rawValue) { orientation = mode; following = true; selection = nil }
                         }
                         Toggle("实际航迹", isOn: $trail)
-                    } label: { Image(systemName: "safari") }.accessibilityLabel("朝向和航迹")
+                        Toggle("附近飞机（含 vPilot）", isOn: $showTraffic)
+                    } label: { Image(systemName: "safari") }.accessibilityLabel("朝向、航迹和附近飞机")
                     Button { following = false; selection = nil; fit += 1 } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                     }.disabled(route == nil).accessibilityLabel("全航路")

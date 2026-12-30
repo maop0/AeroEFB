@@ -14,6 +14,8 @@ struct MovingMap: UIViewRepresentable {
     var fitRequest: Int
     var centerFix: Plan.Fix?
     var showTrail: Bool
+    var traffic: Traffic?
+    var nearbyRequest: Int
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -38,6 +40,39 @@ struct MovingMap: UIViewRepresentable {
     func updateUIView(_ map: MKMapView, context: Context) { context.coordinator.update(map, self) }
 
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
+        private final class TrafficPin: MKPointAnnotation {
+            var heading = 0.0
+        }
+        private final class TrafficView: MKAnnotationView {
+            let plane = UIImageView(image: UIImage(systemName: "airplane",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .bold)))
+            let label = UILabel()
+
+            override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
+                super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+                bounds.size = CGSize(width: 76, height: 42)
+                centerOffset = CGPoint(x: 0, y: -10)
+                plane.tintColor = .systemYellow
+                plane.center = CGPoint(x: 38, y: 31)
+                plane.layer.shadowOpacity = 0.9
+                plane.layer.shadowRadius = 2
+                label.frame = CGRect(x: 0, y: 0, width: 76, height: 18)
+                label.textColor = .systemYellow
+                label.backgroundColor = UIColor.black.withAlphaComponent(0.78)
+                label.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
+                label.textAlignment = .center
+                label.adjustsFontSizeToFitWidth = true
+                addSubview(plane)
+                addSubview(label)
+                canShowCallout = true
+                displayPriority = MKFeatureDisplayPriority(rawValue: 900)
+            }
+
+            required init?(coder: NSCoder) { fatalError("Programmatic view") }
+        }
+        private var pins: [UInt32: TrafficPin] = [:]
+        private var trafficTime: String?
+        private var previousNearby = 0
         private let aircraft = MKPointAnnotation()
         private var activePlan: Plan?
         private var activeIndex: Int?
@@ -95,6 +130,7 @@ struct MovingMap: UIViewRepresentable {
                 selected = view.centerFix
                 if let selected { map.setCenter(selected.coordinate, animated: false) }
             }
+            updateTraffic(map, view.frame == nil ? nil : view.traffic)
             guard let value = view.frame else {
                 if hasAircraft { map.removeAnnotation(aircraft) }
                 hasAircraft = false
@@ -104,6 +140,11 @@ struct MovingMap: UIViewRepresentable {
                 return
             }
             let p = value.position.coordinate
+            if previousNearby != view.nearbyRequest {
+                previousNearby = view.nearbyRequest
+                let span = value.onGround ? 3704.0 : 92600.0
+                map.setRegion(.init(center: p, latitudinalMeters: span, longitudinalMeters: span), animated: false)
+            }
             heading = value.attitude.headingTrue
             aircraft.coordinate = p
             if !hasAircraft {
@@ -140,8 +181,35 @@ struct MovingMap: UIViewRepresentable {
             rotate(map)
         }
 
+        private func updateTraffic(_ map: MKMapView, _ traffic: Traffic?) {
+            guard trafficTime != traffic?.timestamp else { return }
+            trafficTime = traffic?.timestamp
+            let targets = traffic?.targets ?? []
+            let ids = Set(targets.map(\.id))
+            for id in pins.keys where !ids.contains(id) {
+                if let pin = pins.removeValue(forKey: id) { map.removeAnnotation(pin) }
+            }
+            for target in targets {
+                let pin = pins[target.id] ?? TrafficPin()
+                pin.coordinate = target.coordinate
+                pin.heading = target.headingTrue
+                pin.title = target.callsign
+                pin.subtitle = target.detail
+                if pins[target.id] == nil {
+                    pins[target.id] = pin
+                    map.addAnnotation(pin)
+                } else if let view = map.view(for: pin) as? TrafficView {
+                    view.label.text = target.callsign
+                }
+            }
+        }
+
         private func rotate(_ map: MKMapView) {
             map.view(for: aircraft)?.transform = CGAffineTransform(rotationAngle: (heading - map.camera.heading - 90) * .pi / 180)
+            for pin in pins.values {
+                guard let view = map.view(for: pin) as? TrafficView else { continue }
+                view.plane.transform = CGAffineTransform(rotationAngle: (pin.heading - map.camera.heading - 90) * .pi / 180)
+            }
         }
 
         private func clearTrail(_ map: MKMapView) {
@@ -249,6 +317,14 @@ struct MovingMap: UIViewRepresentable {
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             guard let point = annotation as? MKPointAnnotation else { return nil }
+            if let pin = point as? TrafficPin {
+                let view = mapView.dequeueReusableAnnotationView(withIdentifier: "traffic") as? TrafficView ??
+                    TrafficView(annotation: pin, reuseIdentifier: "traffic")
+                view.annotation = pin
+                view.label.text = pin.title
+                view.plane.transform = CGAffineTransform(rotationAngle: (pin.heading - mapView.camera.heading - 90) * .pi / 180)
+                return view
+            }
             if point === aircraft {
                 let view = MKAnnotationView(annotation: point, reuseIdentifier: nil)
                 view.image = UIImage(systemName: "airplane", withConfiguration: UIImage.SymbolConfiguration(pointSize: 31, weight: .bold))?

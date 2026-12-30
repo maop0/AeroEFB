@@ -37,6 +37,7 @@ await run(18380, ["--demo"], async (api, base) => {
   assert.equal(telem.navigation.index, 1);
   assert.equal((await (await api("flightplan")).json()).destination, "RJAA");
   assert.equal((await api("avionics/route")).status, 204);
+  assert.equal((await api("traffic")).status, 204);
   assert.equal((await api("airports/VHHH/layout")).status, 200);
   assert.equal((await api("airports/RJAA/layout")).status, 200);
   assert.equal((await api("airports/invalid/layout")).status, 400);
@@ -63,6 +64,7 @@ await run(18381, ["--dll", "missing-SimConnect.dll"], async api => {
   assert.equal(status.state, "sdkMissing");
   assert.equal(status.valid, false);
   assert.equal((await api("telemetry")).status, 503);
+  assert.equal((await api("traffic")).status, 503);
   assert.equal((await api("avionics/route")).status, 503);
   assert.equal((await api("flightplan")).status, 204);
   assert.equal((await api("airports/VHHH/layout")).status, 503);

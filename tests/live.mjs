@@ -39,6 +39,25 @@ for (const [i,f] of frames.entries()) {
   if (i) assert.ok(f.sequence > frames[i-1].sequence, "Repeated or reordered frame");
 }
 const last = frames.at(-1);
+const scans = received.filter(m => m.type === "traffic" && m.timestamp);
+assert.ok(scans.length >= 2, "No fresh SimConnect traffic scans");
+for (const [i,scan] of scans.entries()) {
+  assert.equal(scan.version,1);
+  if (i) assert.ok(Date.parse(scan.timestamp)>Date.parse(scans[i-1].timestamp));
+  assert.equal(new Set(scan.targets.map(t=>t.id)).size,scan.targets.length);
+  for (const t of scan.targets) {
+    assert.ok(t.id>0 && t.callsign.trim());
+    assert.ok(Math.abs(t.lat)<=90 && Math.abs(t.lon)<=180);
+    assert.ok(t.headingTrue>=0 && t.headingTrue<360);
+    assert.ok(Number.isFinite(t.gsKt) && Number.isFinite(t.altitudeFt));
+    assert.equal(typeof t.onGround,"boolean");
+  }
+}
+const traffic = await get("traffic");
+assert.equal(traffic.type,"traffic");
+assert.ok(Math.abs(Date.now()-Date.parse(traffic.timestamp))<3000);
+console.log(scans.length,"traffic scans / 3 s,",traffic.targets.length,"nearby aircraft",
+            traffic.targets.map(t=>t.callsign).join(" "));
 if (last.avionics) {
   const a = await get("avionics");
   assert.equal(a.source,last.avionics.source);

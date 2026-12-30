@@ -35,6 +35,12 @@ app.UseStaticFiles();
 var api = app.MapGroup("/api/v1");
 api.MapGet("/status", (FlightState s) => s.Read().Status);
 api.MapGet("/telemetry", (FlightState s) => s.Read().Telemetry is { } t ? Results.Ok(t) : Results.StatusCode(503));
+api.MapGet("/traffic", (FlightState s) => s.Read() switch
+{
+    { Telemetry: null } => Results.StatusCode(503),
+    { Traffic: { } traffic } => Results.Ok(traffic),
+    _ => Results.NoContent()
+});
 api.MapGet("/avionics", (FlightState s) => s.Read().Telemetry switch
 {
     null => Results.StatusCode(503),
