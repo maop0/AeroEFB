@@ -54,8 +54,28 @@ if (last.avionics) {
     assert.equal(plan?.source,"MSFS AVIONICS","Missing native avionics reply");
     const native = await get("avionics/route");
     assert.equal(native.source,"MSFS AVIONICS");
-    assert.ok(native.legs.some(leg=>leg.ident===process.argv[5]),"Native response lacks requested waypoint");
-    assert.ok(plan.reportedLegs.includes(process.argv[5]),"Fix not present in raw aircraft response");
+    const expectedDestination=process.argv[4]==="-" ? "" : process.argv[4];
+    assert.equal(native.origin, process.argv[3]);
+    assert.equal(native.destination,expectedDestination);
+    assert.equal(plan.origin,native.origin);
+    assert.equal(plan.destination,native.destination);
+    if (!expectedDestination) assert.equal(plan.trailingDiscontinuity,native.trailingDiscontinuity);
+    assert.deepEqual(native.legs.map(leg=>leg.ident),plan.reportedLegs);
+    let previous=-1, lastFix=-1;
+    for (const ident of process.argv.slice(5)) {
+      const idx=native.legs.findIndex((leg,i)=>i>previous && leg.ident===ident);
+      assert.ok(idx>previous,"Missing or out of order in native response: "+ident);
+      const pos=plan.waypoints.findIndex((f,i)=>i>lastFix && f.ident===ident);
+      assert.ok(pos>lastFix,"Missing or out of order on map: "+ident);
+      const location=native.legs[idx].location;
+      if (location) {
+        assert.equal(plan.waypoints[pos].lat,location.lat);
+        assert.equal(plan.waypoints[pos].lon,location.lon);
+      }
+      previous=idx; lastFix=pos;
+    }
+    assert.ok(plan.waypoints.every(f=>f.ident!=="DISCONTI"));
+    console.log("Destination",native.destination||"unset","trailing discontinuity",plan.trailingDiscontinuity);
   }
   assert.ok(!a.dashed || a.selectedDegrees == null);
   assert.ok(a.ilsMhz == null || a.ilsMhz>=108 && a.ilsMhz<112);
@@ -96,6 +116,7 @@ function distance([[ax,ay],[bx,by]]) {
   return Math.hypot(x-t*dx, y-t*dy);
 }
 for (const code of new Set(process.argv.slice(3,5))) {
+  if (code==="-") continue;
   assert.match(code, /^[A-Z0-9]{4}$/);
   const airport = await get("airports/" + code + "/layout");
   assert.equal(airport.source, "MSFS");

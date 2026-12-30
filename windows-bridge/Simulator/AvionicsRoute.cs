@@ -30,18 +30,26 @@ static class AvionicsRoute
 
     public static PlnData? Decode(JsonElement route)
     {
-        string? origin = Field(route,"origin",4), destination = Field(route,"destination",4);
-        if (origin == null || destination == null) return null;
-        if (origin.Length != 4 || destination.Length != 4 ||
+        string? origin = Field(route,"origin",4);
+        if (origin == null) return null;
+        string destination = Field(route,"destination",4) ?? "";
+        if (origin.Length != 4 || destination.Length is not (0 or 4) ||
             !origin.All(char.IsAsciiLetterOrDigit) || !destination.All(char.IsAsciiLetterOrDigit))
             throw new InvalidDataException("Invalid airport pair");
         if (!route.TryGetProperty("legs",out var legs) || legs.GetArrayLength() > 998)
             throw new InvalidDataException("Invalid enroute count");
 
         List<Leg> result = [];
+        bool gap = false;
         foreach (var item in legs.EnumerateArray())
         {
             string ident = Field(item,"ident",64) ?? "?";
+            // iniBuilds emits a pseudo-fix at the preceding fix's coordinates.
+            if (ident is "DISCONTI" or "DISCONTINUITY")
+            {
+                gap = true;
+                continue;
+            }
             string? type = Field(item,"kind",1);
             char kind = type is "W" or "A" or "V" or "N" ? type[0] : '?';
             Point? location = null;
@@ -51,15 +59,17 @@ static class AvionicsRoute
                 location = new(latitude.GetDouble(),longitude.GetDouble());
                 if (!location.Valid) throw new InvalidDataException("Invalid fix position");
             }
-            result.Add(new(ident,kind,Field(item,"region",2) ?? "",location,Field(item,"via")));
+            result.Add(new(ident,kind,Field(item,"region",2) ?? "",location,Field(item,"via"),gap));
+            gap = false;
         }
+        if (destination.Length == 0 && result.Count == 0 && Field(route,"sid") == null) return null;
         string? cruise = route.TryGetProperty("cruise",out var alt) && alt.ValueKind == JsonValueKind.Number &&
             alt.TryGetInt32(out int feet) && feet is > 0 and < 100000 ? feet.ToString() : null;
         string? app = Field(route,"approach") switch {
             "LOC" => "LOCALIZER", "BLOC" => "LOCALIZER_BACK_COURSE", var name => name
         };
         var runway = Runway(Field(route,"runway"));
-        return new(origin,destination,[],cruise,false,Runway(Field(route,"dep")),Runway(Field(route,"arr")) ?? runway)
+        return new(origin,destination,[],cruise,gap,Runway(Field(route,"dep")),Runway(Field(route,"arr")) ?? runway)
         {
             Source = Source, Legs = [..result],
             Procedures = new(Field(route,"sid"),Field(route,"sidTransition"),Field(route,"star"),

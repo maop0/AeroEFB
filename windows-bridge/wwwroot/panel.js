@@ -183,7 +183,7 @@ function draw() {
   const priority = i => i===next ? 0 : i===0 || i===fixes.length-1 ? 1 : 2;
   fixes.forEach((f,i) => {
     const [x,y]=loc(xy(f));
-    const airport = !i || i===fixes.length-1;
+    const airport = (!i && f.ident===plan.origin) || (i===fixes.length-1 && f.ident===plan.destination);
     ctx.fillStyle="#0d1b29"; ctx.strokeStyle=f.breakBefore?"#ffc560":"#f5c2ec"; ctx.lineWidth=2;
     ctx.beginPath();
     if (airport) ctx.arc(x,y,6,0,2*Math.PI);
@@ -264,7 +264,8 @@ function route(value) {
   plan = value;
   legs = (plan?.waypoints || []).map((f,i,all)=>i ? greatCircle(all[i-1],f) : []);
   $("#source").textContent=plan?.endpointsOnly ? plan.source+" · 仅起降点" : plan?.source??"—";
-  $("#route").textContent=plan ? plan.origin+" → "+plan.destination : "等待航路";
+  $("#route").textContent=plan ? plan.origin+" → "+(plan.destination||"未设目的地") : "等待航路";
+  $("#discontinuity").hidden=!plan?.trailingDiscontinuity;
   $("#changes").textContent=plan?.procedureChanges?.length?"计划变化 · "+plan.procedureChanges.join(" · "):"";
   $("#procedures").textContent=plan ? [plan.sid,plan.star,plan.approach,plan.waypoints.length+" 点"].filter(Boolean).join(" · ") : "";
   const reported=plan?.reportedLegs;
@@ -273,7 +274,8 @@ function route(value) {
   $("#reported div").textContent=reported?.join(" → ") || "未返回中间航点";
   $("ol").replaceChildren(...(plan?.waypoints||[]).map((f,i,all)=>{
     const row=document.createElement("li");
-    const runway = i===0 ? plan.departureRunway : i===all.length-1 ? plan.arrivalRunway : null;
+    const arrival = i===all.length-1 && f.ident===plan.destination;
+    const runway = i===0 ? plan.departureRunway : arrival ? plan.arrivalRunway : null;
     row.textContent=(f.breakBefore && !plan.endpointsOnly?"//  ":"")+f.ident+(runway?" · "+runway:"");
     if (f.segment) {
       const badge=document.createElement("span");
@@ -281,7 +283,7 @@ function route(value) {
       row.append(badge);
     }
     row.onclick=()=>{ clearLayout();mode="pan";focus=xy(f);scale=f.segment?950:320;draw(); };
-    if ((i===0 || i===all.length-1) && /^[A-Z0-9]{4}$/.test(f.ident)) {
+    if ((i===0 || arrival) && /^[A-Z0-9]{4}$/.test(f.ident)) {
       const button=document.createElement("button");
       button.textContent="机场图";
       button.setAttribute("aria-label",f.ident+" 机场图");

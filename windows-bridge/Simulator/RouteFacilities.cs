@@ -64,7 +64,7 @@ sealed class RouteFacilities(nint sim, uint first = RouteFacilities.FirstRequest
     {
         Reset();
         if (data.Procedures.Sid != null) queue.Enqueue((new(data.Origin,'A',"",null),Departure));
-        if (data.Procedures.Star != null || data.Procedures.Approach != null)
+        if (data.Destination.Length > 0 && (data.Procedures.Star != null || data.Procedures.Approach != null))
             queue.Enqueue((new(data.Destination,'A',"",null),Arrival));
         foreach (var leg in data.Legs.Where(l => l.Location == null).Distinct())
         {
@@ -117,7 +117,7 @@ sealed class RouteFacilities(nint sim, uint first = RouteFacilities.FirstRequest
         void Append(Fix? fix)
         {
             if (fix == null) { gap = true; return; }
-            if (fixes.Count > 0 && fixes[^1].Ident == fix.Ident && fixes[^1].Distance(fix) < .05) return;
+            if (!gap && fixes.Count > 0 && fixes[^1].Ident == fix.Ident && fixes[^1].Distance(fix) < .05) return;
             fixes.Add(fix with { BreakBefore = gap || fix.BreakBefore });
             gap = false;
         }
@@ -132,9 +132,10 @@ sealed class RouteFacilities(nint sim, uint first = RouteFacilities.FirstRequest
         {
             var p = leg.Location ?? positions.GetValueOrDefault(leg);
             if (p == null) { gap = true; missing.Add(leg.Ident); continue; }
-            if (!string.IsNullOrEmpty(leg.Via)) gap = true;
+            if (leg.BreakBefore || !string.IsNullOrEmpty(leg.Via)) gap = true;
             Append(new(leg.Ident,p.Lat,p.Lon,Segment:leg.Via));
         }
+        if (data.Source == AvionicsRoute.Source && data.TrailingGap) gap = true;
         if (proc.Star != null) Procedure(arrivals.Procedure(11, proc.Star, data.ArrivalRunway, proc.StarTransition), proc.Star);
         if (approach != null) Procedure(arrivals.Approach(approach, proc.ApproachTransition, proc.Suffix), approach);
         bool endpointsOnly = data.NeedsOrigin && data.NeedsDestination && fixes.Count == 1;
@@ -144,7 +145,8 @@ sealed class RouteFacilities(nint sim, uint first = RouteFacilities.FirstRequest
         return new(data.Source,data.Origin,data.Destination,[.. fixes],data.Cruise,EndpointsOnly:endpointsOnly,
             DepartureRunway:data.DepartureRunway,ArrivalRunway:data.ArrivalRunway,Sid:proc.Sid,Star:proc.Star,
             Approach:approach,Unresolved:[..missing], SidTransition:proc.SidTransition,
-            StarTransition:proc.StarTransition, ApproachTransition:proc.ApproachTransition, ApproachSuffix:proc.Suffix);
+            StarTransition:proc.StarTransition, ApproachTransition:proc.ApproachTransition, ApproachSuffix:proc.Suffix,
+            TrailingDiscontinuity:gap && data.Source == AvionicsRoute.Source && data.TrailingGap);
     }
 }
 

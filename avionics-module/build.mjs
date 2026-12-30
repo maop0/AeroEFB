@@ -23,5 +23,5 @@ for(const path of [app+'AeroEFB.js',app+'icon.svg']){
 }
 const json = (file,data) => writeFile(new URL(file,root),JSON.stringify(data,null,2));
 await json('manifest.json',{dependencies:[],content_type:'MISC',title:'AeroEFB Avionics',
-    manufacturer:'AeroEFB',creator:'AeroEFB',package_version:'0.1.1',minimum_game_version:'1.9.0'});
+    manufacturer:'AeroEFB',creator:'AeroEFB',package_version:'0.1.2',minimum_game_version:'1.9.0'});
 await json('layout.json',{content});

@@ -50,7 +50,8 @@ record FlightPlan(string Source, string Origin, string Destination, Fix[] Waypoi
                   string? DepartureRunway = null, string? ArrivalRunway = null, string? Sid = null,
                   string? Star = null, string? Approach = null, string[]? Unresolved = null,
                   string? SidTransition = null, string? StarTransition = null, string? ApproachTransition = null,
-                  string? ApproachSuffix = null, string[]? ProcedureChanges = null, string[]? ReportedLegs = null)
+                  string? ApproachSuffix = null, string[]? ProcedureChanges = null, string[]? ReportedLegs = null,
+                  bool TrailingDiscontinuity = false)
 {
     public string[] ChangesFrom(FlightPlan? old)
     {
@@ -125,7 +126,7 @@ record Status(string Mode, bool Connected, bool Valid, string State, long PlanRe
 }
 record AvionicsReport(DateTimeOffset ReceivedUtc, string Source, string Origin, string Destination,
     string? DepartureRunway, string? ArrivalRunway, string? Cruise, FlightPlans.Procedures Procedures,
-    FlightPlans.Leg[] Legs);
+    FlightPlans.Leg[] Legs, bool TrailingDiscontinuity);
 record Snapshot(Status Status, Telemetry? Telemetry, FlightPlan? Plan, AvionicsReport? Report = null);
 
 sealed class FlightState(Options options, TimeProvider clock)
@@ -190,7 +191,7 @@ sealed class FlightState(Options options, TimeProvider clock)
         {
             report = data?.Source == AvionicsRoute.Source
                 ? new(clock.GetUtcNow(), data.Source, data.Origin, data.Destination, data.DepartureRunway,
-                    data.ArrivalRunway, data.Cruise, data.Procedures, data.Legs)
+                    data.ArrivalRunway, data.Cruise, data.Procedures, data.Legs, data.TrailingGap)
                 : null;
         }
     }

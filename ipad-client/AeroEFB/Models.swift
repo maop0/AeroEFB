@@ -111,6 +111,8 @@ struct Plan: Decodable, Equatable {
     let sid, star, approach: String?
     let procedureChanges: [String]?
     let reportedLegs: [String]?
+    let trailingDiscontinuity: Bool?
+    var routeTitle: String { origin + " → " + (destination.isEmpty ? "未设目的地" : destination) }
     var sourceLabel: String { endpointsOnly == true ? source + " · 仅起降点" : source }
     let waypoints: [Fix]
     let cruise, alternate, airac: String?

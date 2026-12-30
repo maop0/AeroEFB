@@ -60,7 +60,7 @@ static class FlightPlans
 
     // Legacy PLN includes airports in the waypoint list. 2024 EFB PLN can omit both
     // airport coordinates and all en-route fixes. Resolve those airports through SimConnect.
-    internal record Leg(string Ident, char Kind, string Region, Point? Location, string? Via = null);
+    internal record Leg(string Ident, char Kind, string Region, Point? Location, string? Via = null, bool BreakBefore = false);
     internal record Procedures(string? Sid, string? SidTransition, string? Star, string? StarTransition,
                                string? Approach, string? ApproachRunway, string? ApproachTransition, string? Suffix);
     internal record PlnData(string Origin, string Destination, Fix[] Points, string? Cruise, bool TrailingGap,
@@ -70,7 +70,7 @@ static class FlightPlans
         public required Procedures Procedures { get; init; }
         public string Source { get; init; } = "MSFS PLN";
         public bool NeedsOrigin => Points.Length == 0 || Points[0].Ident != Origin;
-        public bool NeedsDestination => Points.Length == 0 || Points[^1].Ident != Destination;
+        public bool NeedsDestination => Destination.Length > 0 && (Points.Length == 0 || Points[^1].Ident != Destination);
 
         public FlightPlan Complete(bool simulator, Point? departure = null, Point? arrival = null)
         {

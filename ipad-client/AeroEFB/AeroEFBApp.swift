@@ -93,10 +93,10 @@ struct FlightDeck: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) {
                     Text(plane?.aircraft.title ?? "")
-                    Text(route.map { "\($0.origin) → \($0.destination)" } ?? "")
+                    Text(route?.routeTitle ?? "")
                     TimelineView(.periodic(from: .now, by: 1)) { Text($0.date.utc).monospacedDigit() }
                 }.fixedSize()
-                Text(route.map { "\($0.origin) → \($0.destination)" } ?? "").fixedSize()
+                Text(route?.routeTitle ?? "").fixedSize()
                 EmptyView()
             }
             Button { pairing = true } label: {
@@ -204,7 +204,7 @@ struct FlightDeck: View {
             }
             if let error = bridge.status?.planError { Text(error).foregroundStyle(.orange) }
             if let route {
-                Section("\(route.origin) → \(route.destination) · \(route.sourceLabel)") {
+                Section("\(route.routeTitle) · \(route.sourceLabel)") {
                     if let runway = route.departureRunway { Text("起飞跑道   \(runway)") }
                     if let runway = route.arrivalRunway { Text("到达跑道   \(runway)") }
                     if let sid = route.sid { Text("离场   \(sid)") }
@@ -242,6 +242,9 @@ struct FlightDeck: View {
                         }
                     }.foregroundStyle(active ? Color.pink : .primary)
                 }
+                if route.trailingDiscontinuity == true {
+                    Text("// 航路中断").font(.caption).foregroundStyle(.orange)
+                }
             } else { Text("等待 MSFS、PLN 或 SimBrief 航路") }
         }.listStyle(.plain)
     }
@@ -254,7 +257,9 @@ struct FlightDeck: View {
             }
             if let route {
                 Button("出发   \(route.origin)") { loadLayout(route.origin) }
-                Button("到达   \(route.destination)") { loadLayout(route.destination) }
+                if !route.destination.isEmpty {
+                    Button("到达   \(route.destination)") { loadLayout(route.destination) }
+                }
             }
             if !bridge.layoutMessage.isEmpty { Text(bridge.layoutMessage).foregroundStyle(.orange) }
             if let airport = bridge.airport {

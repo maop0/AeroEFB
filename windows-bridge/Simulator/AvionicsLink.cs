@@ -88,14 +88,15 @@ sealed class AvionicsLink(nint sim, FlightState state, Airports airports)
             {
                 var start = work.Start.GetAwaiter().GetResult()?.Center;
                 var end = work.End.GetAwaiter().GetResult()?.Center;
-                if (start == null || end == null) throw new InvalidDataException("Airport unavailable");
+                if (start == null || work.Data.NeedsDestination && end == null)
+                    throw new InvalidDataException("Airport unavailable");
                 active = facilities.Build(work.Data,start,end) with {
                     ReportedLegs = work.Data.Legs.Select(l => l.Ident).ToArray()
                 };
                 pending = null;
                 state.SetMcduPlan(active);
                 Status = active.EndpointsOnly || active.Unresolved is {Length:>0} ? "partial" : "received";
-                Console.WriteLine($"MSFS AVIONICS {active.Origin} → {active.Destination}, {active.ReportedLegs.Length} reported enroute legs, {Status}");
+                Console.WriteLine($"MSFS AVIONICS {active.Origin} → {(active.Destination.Length == 0 ? "—" : active.Destination)}, {active.ReportedLegs.Length} reported enroute legs, {Status}");
             }
             catch (InvalidDataException)
             {
@@ -168,7 +169,7 @@ sealed class AvionicsLink(nint sim, FlightState state, Airports airports)
             expires = now + 18000;
             facilities.Begin(plan);
             pending = new(plan,airports.Get(plan.Origin,CancellationToken.None,true),
-                airports.Get(plan.Destination,CancellationToken.None,true));
+                plan.NeedsDestination ? airports.Get(plan.Destination,CancellationToken.None,true) : Task.FromResult<Airport?>(null));
         }
         catch (Exception e) when (e is InvalidDataException or InvalidOperationException or JsonException or
             KeyNotFoundException or FormatException or OverflowException)

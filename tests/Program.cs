@@ -301,6 +301,30 @@ Check(link.Status=="noReply","distinguish aircraft not answering from missing pl
 link.Tick(observed,false,38000,Capture);
 link.Tick(observed,false,44001,Capture);
 Check(link.Status=="noPlugin","plugin timeout");
+// A330-300 RR at VHHH, without an assigned destination. The last entry repeats PORPA's position.
+var openRoute = new {origin="VHHH",destination="",legs=new[]{
+    new {ident="HH852",kind="?",lat=22.343833409249783,lon=114.00021404027939},
+    new {ident="PORPA",kind="?",lat=22.335861213505268,lon=114.02119427919388},
+    new {ident="DISCONTI",kind="?",lat=22.335861213505268,lon=114.02119427919388}
+}};
+link.Reset();
+link.Tick(managed,false,45000,Capture);
+link.Receive(CommBusPacket(Reply(correlation,openRoute)),managed,45001);
+link.Tick(managed,false,45002,Capture);
+Check(link.Status=="received" && routeState.Read().Plan is {Origin:"VHHH", Destination:"", TrailingDiscontinuity:true,
+    Waypoints:[{Ident:"VHHH"},{Ident:"HH852",BreakBefore:false},{Ident:"PORPA",BreakBefore:false}],
+    ReportedLegs:["HH852","PORPA"],Unresolved.Length:0},"open-ended A330 route retains reported coordinates and gap");
+Check(routeState.Read().Report is {Destination:"",TrailingDiscontinuity:true,Legs:[{Ident:"HH852"},{Ident:"PORPA"}]},
+    "open-ended raw report never treats discontinuity as a waypoint");
+var continued = AvionicsRoute.Decode(JsonSerializer.SerializeToElement(openRoute with {
+    legs=[..openRoute.legs,new {ident="EXTRA",kind="?",lat=23d,lon=115d}]
+}))!;
+Check(new RouteFacilities(0).Build(continued,new(22,114),null) is {TrailingDiscontinuity:false,
+    Waypoints:[_,_,_,{Ident:"EXTRA",BreakBefore:true}]},"preserve break when inserting after a discontinuity");
+var withArrival=AvionicsRoute.Decode(JsonSerializer.SerializeToElement(openRoute with {destination="RJAA"}))!;
+Check(new RouteFacilities(0).Build(withArrival,new(22,114),new(35,140)) is
+    {TrailingDiscontinuity:false,Waypoints:[_,_,_,{Ident:"RJAA",BreakBefore:true}]},"do not connect airport across gap");
+Check(AvionicsRoute.Decode(JsonSerializer.SerializeToElement(openRoute with {legs=[]}))==null,"ignore empty origin-only answers");
 link.Reset();
 link.Tick(observed,false,50000,Capture);
 ReceiveRoute(50001);

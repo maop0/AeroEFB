@@ -50,7 +50,7 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 
 | 来源 | 行为 |
 |---|---|
-| MSFS AVIONICS | 通过请求编号匹配到的航电应答，优先于游戏 EFB 和导入计划。未验证 iniBuilds A330 是否应答 |
+| MSFS AVIONICS | 按请求编号匹配的航电应答，优先于游戏 EFB 和导入计划。已在 iniBuilds A330-300 RR 上验证未设目的地的航路 |
 | MSFS EFB · LIVE | 读取 Community 模块收到的游戏 EFB 航路变更 |
 | MSFS EFB · PLN | 读取当前活动计划之后导出的 AeroEFB.PLN，要求起降机场与活动计划相同 |
 | MSFS PLN | 通过 SimConnect 获取活动计划文件路径，读取可访问的本地 XML PLN |
@@ -72,16 +72,19 @@ Windows 通过 SimConnect 读取 INI 和 FMGS 变量。起降和备降机场代�
 
 **机载航路请求**使用单独的 Community 插件 `aeroefb-avionics`。游戏 EFB 的 JS 环境负责运行插件，不要求 MCDU 出现在画面里。插件安装时注册通信监听器，收到 Bridge 请求后调用微软 [FlightPlanRouteManager.requestAvionicsRoute](https://microsoft.github.io/msfs-avionics-mirror/2024/docs/api/%40microsoft/msfs-sdk/classes/FlightPlanRouteManager/)，仅转发同一请求编号的应答。通过 [CommBus](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/javascript/communication-api/) 返回 SimConnect。没有发送、保存或修改航路的操作。
 
-**如何验证** 在启动模拟器前，把 `dist/aeroefb-avionics` 放入 Community 目录。进入 A330，在 MCDU 插入一个游戏 EFB 计划中没有的中间航点。无需把计划同步给游戏 EFB。打开[仅航电应答的接口](http://127.0.0.1:8380/api/v1/avionics/route)，核对 `legs` 中是否出现该点。可用下面最后一条命令替换机场和点名进行联调。
+**实测结果**　在 VHHH 地面航班中，游戏 EFB 只有出发机场和跑道，没有中间点。MCDU 中单独加入 HH852、PORPA，目的地留空，未执行同步。航电应答按顺序返回了这两个点及其坐标，末尾的 `DISCONTI` 表示航路中断。地图保留这两个航点，并显示“未设目的地”。只有出发机场、没有航点或离场程序的应答仍按空计划处理。
+
+**如何验证**　使用发布包内的 `aeroefb-avionics` 或用下面前三条命令构建插件。在启动模拟器前，把整个 `aeroefb-avionics` 文件夹放入 Community 目录。使用 0.1.2 或更新版本，旧版脚本在本次测试的 Coherent GT 中无法解析。进入 A330 后，在 MCDU 插入游戏 EFB 中没有的航点，无需同步。启动真实模式的 Bridge，打开[航电应答](http://127.0.0.1:8380/api/v1/avionics/route)核对 `legs`。最后两条命令按实际计划任选一条，目的地留空时用 `-`，后面按顺序列出要检查的航点。
 
 ```powershell
 npm --prefix avionics-module ci --ignore-scripts
 npm --prefix avionics-module run build
 npm --prefix avionics-module test
+node tests/live.mjs 8380 VHHH - HH852 PORPA
 node tests/live.mjs 8380 VHHH RJAA TEGUB
 ```
 
-只有 `MSFS AVIONICS` 表示收到航电返回的航路。展开“航电返回的航路段”可对照机载应答和本地导航库展开后的地图。微软接口向所有航电监听器发出请求，不标明应答厂商，也不保证包含全部 F-PLN 航段、直飞、限制、临时计划和活动航点。已知机载机场与应答不符时 Bridge 拒绝该应答。即便收到同机场对的应答，仍需用仅在 MCDU 修改的航点实测。若插件未连接、机型无应答或响应过期，地图可继续显示标明其他来源的计划，独立航电接口不会返回这些计划。
+只有 `MSFS AVIONICS` 表示收到航电返回的航路。展开“航电返回的航路段”可对照机载应答和本地导航库展开后的地图。微软接口向所有航电监听器发出请求，不标明应答厂商，也不保证包含全部 F-PLN 航段、直飞、限制、临时计划和活动航点。已知机载机场与应答不符时 Bridge 拒绝该应答。若插件未连接、机型无应答或响应过期，地图可继续显示标明其他来源的计划，独立航电接口不会返回这些计划。
 
 机载区通过 [SimConnect](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_addtodatadefinition/) 读取 A330 的航段序号、机载计划距离、FCU 窗口、管理指示和 ILS 调谐。ILS 频率不能证明已截获航向道或下滑道。Bridge 只读，不向飞机发送按键。
 

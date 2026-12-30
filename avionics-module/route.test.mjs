@@ -32,6 +32,15 @@ test('flight plan projection preserves procedures, lat/lon and discontinuities',
     assert.equal(project({...route,enroute:[{isPpos:true}]}).legs[0].kind,'?');
     assert.throws(()=>project({}));
 });
+test('A330 supplies custom fixes without a destination, including its discontinuity marker',()=>{
+    const enroute=['HH852','PORPA','DISCONTI'].map(ident=>({
+        fixIcao:{type:'U',ident,region:''},hasLatLon:true,lat:22.33,lon:114.02
+    }));
+    const result=project({departureAirport:{ident:'VHHH'},destinationAirport:{ident:''},enroute});
+    assert.equal(result.destination,'');
+    assert.deepEqual(result.legs.map(l=>l.ident),['HH852','PORPA','DISCONTI']);
+    assert.equal(result.legs[1].lon,114.02);
+});
 test('only an answer with the requested ID is exported, including a synchronous response',async()=>{
     const {bus,replies,manager}=harness();
     manager.requestAvionicsRoute = async()=>{manager.emit(41);manager.emit(42);return 42;};
@@ -75,6 +84,8 @@ for (const wrapper of [true,false]) test('app answers before opening its view, S
         },Coherent:{trigger(){}},console,setTimeout,clearTimeout};
     context.window=context;
     const js=await readFile(new URL('../dist/aeroefb-avionics/html_ui/efb_ui/efb_apps/AeroEFB/AeroEFB.js',import.meta.url),'utf8');
+    // Coherent GT in MSFS 1.9 rejects optional catch bindings at parse time.
+    assert.doesNotMatch(js,/\bcatch\s*\{/);
     runInNewContext(js,context);
     await app._install({bus:{}});
     await bus.query();

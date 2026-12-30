@@ -49,10 +49,10 @@ class AeroEFB extends App {
                 try {
                     this.busListener = RegisterCommBusListener();
                     connect(this.busListener, getManager, state => message.set(labels[state]));
-                } catch { message.set(labels.busError); }
+                } catch (error) { message.set(labels.busError); }
             };
             start();
-        } catch { message.set(labels.busError); }
+        } catch (error) { message.set(labels.busError); }
     }
     render() { return FSComponent.buildComponent(AeroView, {bus:this.bus}); }
 }

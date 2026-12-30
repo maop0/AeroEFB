@@ -52,14 +52,14 @@ export function connect(bus, getManager, status) {
         active = null;
         try {
             send(request.token, 'reply', project(route));
-        } catch {
+        } catch (error) {
             send(request.token, 'invalid');
         }
     }
     bus.on(requestEvent, async payload => {
         let input;
         try { input = typeof payload === 'string' ? JSON.parse(payload) : payload; }
-        catch { return; }
+        catch (error) { return; }
         if (!input || !/^[0-9a-f]{32}$/.test(input.token || '') || !Number.isFinite(input.sent) ||
             Math.abs(Date.now() - input.sent) > 6000 || (active && input.token === active.token)) return;
         const request = active = {token: input.token, early: []};
@@ -80,7 +80,7 @@ export function connect(bus, getManager, status) {
             send(request.token, 'requested');
             for (const pair of request.early) receive(request, ...pair);
             request.early = [];
-        } catch {
+        } catch (error) {
             if (active === request) {
                 active = null;
                 send(request.token, 'unsupported');

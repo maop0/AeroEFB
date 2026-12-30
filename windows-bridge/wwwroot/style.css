@@ -30,6 +30,7 @@ h1,h2 {margin:12px 0 0;font-size:clamp(20px,2vw,30px);font-weight:600}
 #warn {margin:4px 0;font-size:12px}
 #changes,#check-procedures {color:#ffbd6e;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
 #mcdu {color:var(--cyan);max-height:7em;overflow:auto}
+#discontinuity {color:#ffbd6e;padding:8px 4px;font-size:13px}
 #reported {font-size:13px;line-height:1.6;color:var(--cyan);margin-top:8px}
 #reported summary {cursor:pointer}
 #reported div {max-height:9em;overflow:auto;color:#bed1e0;overflow-wrap:anywhere}
