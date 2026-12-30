@@ -1,5 +1,5 @@
 "use strict";
-let lastFit=0, lastNearby=0, lastFix, lastTrack=0, lastSequence;
+let lastFit=0, lastNearby=0, lastTrack=0, lastSequence;
 let receivedTraffic;
 
 function updateMap(state) {
@@ -28,12 +28,6 @@ function updateMap(state) {
     mode="follow";
     bearing=state.bearing??0;
   } else if (mode==="follow") mode="pan";
-  const fix=state.fix;
-  if (fix && (lastFix?.lat!==fix.lat || lastFix?.lon!==fix.lon)) {
-    focus=xy(fix);
-    mode="pan";
-  }
-  lastFix=fix;
   if (!plane) {
     trail=[];
     lastTrack=0;

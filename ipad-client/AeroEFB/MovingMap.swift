@@ -12,7 +12,6 @@ struct MovingMap: UIViewRepresentable {
     @Binding var following: Bool
     var orientation: Orientation
     var fitRequest: Int
-    var centerFix: Plan.Fix?
     var showTrail: Bool
     var traffic: Traffic?
     var showTraffic: Bool
@@ -108,7 +107,7 @@ struct MovingMap: UIViewRepresentable {
                     "frame": try json(view.frame), "following": view.following,
                     "bearing": bearing,
                     "fit": view.fitRequest, "nearby": view.nearbyRequest,
-                    "fix": try json(view.centerFix), "showTrail": view.showTrail, "showTraffic": view.showTraffic
+                    "showTrail": view.showTrail, "showTraffic": view.showTraffic
                 ]
                 // Omit unchanged, potentially large arrays on telemetry updates.
                 if sentPlan != view.plan { state["plan"] = try json(view.plan) }

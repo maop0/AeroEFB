@@ -13,11 +13,10 @@ struct AeroEFBApp: App {
 }
 
 private enum Panel: String, CaseIterable {
-    case map = "地图", route = "航路", airports = "机场", charts = "航图"
+    case map = "地图", airports = "机场", charts = "航图"
     var icon: String {
         switch self {
         case .map: return "map"
-        case .route: return "point.topleft.down.to.point.bottomright.curvepath"
         case .airports: return "airplane.departure"
         case .charts: return "doc.richtext"
         }
@@ -27,14 +26,13 @@ private enum Panel: String, CaseIterable {
 struct FlightDeck: View {
     @ObservedObject var bridge: Bridge
     @State private var panel = Panel.map
-    @State private var following = true
+    @State private var following = false
     @State private var orientation = Orientation.north
     @State private var trail = true
     @State private var showTraffic = true
     @State private var nearby = 0
     @State private var pairing = false
     @State private var fit = 0
-    @State private var selection: Plan.Fix?
     @State private var airportCode = ""
     @State private var fullChart = false
     private var plane: Telemetry? { bridge.frame }
@@ -43,6 +41,8 @@ struct FlightDeck: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            Divider()
+            Instruments(frame: plane)
             Divider()
             GeometryReader { geo in
                 let narrow = geo.size.width < 720
@@ -54,7 +54,6 @@ struct FlightDeck: View {
                         Divider()
                         Group {
                             switch panel {
-                            case .route: legs
                             case .airports: airports
                             case .charts: chartPanel
                             case .map: EmptyView()
@@ -72,14 +71,12 @@ struct FlightDeck: View {
                     }
                 }
             }
-            Divider()
-            Instruments(frame: plane)
         }
         .background(Color(red: 0.04, green: 0.08, blue: 0.13))
         .sheet(isPresented: $pairing) { PairingView(bridge: bridge) }
         .onAppear { if bridge.pairing == nil { pairing = true } }
         .onChange(of: bridge.airport?.icao) { _, value in
-            if value != nil { following = false; selection = nil; panel = .map }
+            if value != nil { following = false; panel = .map }
         }
     }
 
@@ -127,7 +124,7 @@ struct FlightDeck: View {
 
     private var map: some View {
         MovingMap(frame: plane, plan: route, airport: bridge.airport, following: $following,
-                  orientation: orientation, fitRequest: fit, centerFix: selection, showTrail: trail,
+                  orientation: orientation, fitRequest: fit, showTrail: trail,
                   traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby)
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -141,10 +138,17 @@ struct FlightDeck: View {
                         Text("\(p.lat, specifier: "%.4f")°   \(p.lon, specifier: "%.4f")°")
                             .foregroundStyle(.cyan).monospacedDigit()
                     }
-                    if let plan = route { Text(plan.sourceLabel) }
+                    if let route {
+                        Text(route.sourceLabel)
+                        if route.trailingDiscontinuity == true {
+                            Text("航路末尾中断").foregroundStyle(.orange)
+                        }
+                    }
+                    if let error = bridge.status?.planError {
+                        Text(error).foregroundStyle(.orange)
+                    }
                     if let traffic = bridge.traffic, showTraffic {
                         Button("附近飞机 \(traffic.targets.count) · 近场") {
-                            selection = nil
                             following = true
                             nearby += 1
                         }.foregroundStyle(.yellow)
@@ -159,15 +163,15 @@ struct FlightDeck: View {
                 VStack(spacing: 12) {
                     Menu {
                         ForEach(Orientation.allCases, id: \.self) { mode in
-                            Button(mode.rawValue) { orientation = mode; following = true; selection = nil }
+                            Button(mode.rawValue) { orientation = mode; following = true }
                         }
                         Toggle("实际航迹", isOn: $trail)
                         Toggle("附近飞机（含 vPilot）", isOn: $showTraffic)
                     } label: { Image(systemName: "safari") }.accessibilityLabel("朝向、航迹和附近飞机")
-                    Button { bridge.clearLayout(); following = false; selection = nil; fit += 1 } label: {
+                    Button { bridge.clearLayout(); following = false; fit += 1 } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                     }.disabled(route == nil).accessibilityLabel("全航路")
-                    Button { following.toggle(); selection = nil } label: {
+                    Button { following.toggle() } label: {
                         Image(systemName: following ? "location.fill" : "location")
                     }.accessibilityLabel("跟随飞机")
                 }.font(.title2).buttonStyle(.bordered).padding(8)
@@ -184,81 +188,6 @@ struct FlightDeck: View {
             }.padding(.horizontal).padding(.top, 10)
             Charts()
         }
-    }
-
-    private var legs: some View {
-        List {
-            if let a = plane?.avionics {
-                Section("机载数据 · \(a.source)") {
-                    Text(a.fcu).foregroundStyle(.cyan).bold()
-                    Text("航电 · " + a.routeLabel)
-                    if a.departureIcao != nil || a.arrivalIcao != nil {
-                        Text("\(a.departureIcao ?? "—") → \(a.arrivalIcao ?? "—")")
-                    }
-                    if a.holdActive == true { Text("HOLD").foregroundStyle(.orange) }
-                    if let n = plane?.navigation {
-                        Text("\(n.method == "DIR EST" ? "直飞目标" : "下一航点")   \(n.ident) · \(n.method == "TRACK EST" ? "航迹推算" : "推算")")
-                            .foregroundStyle(.pink)
-                    }
-                    if let mhz = a.ilsMhz {
-                        Text("ILS   \(mhz, specifier: "%.2f") MHz \(a.autoTune ? "AUTO" : "")")
-                    }
-                    Text(a.approachModes)
-                    if a.checkProcedures == true {
-                        Text("机载跑道航向或进近类型变化，请核对程序").foregroundStyle(.orange)
-                    }
-                    Text("FMGS 序号   \(a.from) → \(a.to)")
-                    if let distance = a.planDistanceNm {
-                        Text("机载计划距离   \(distance, specifier: "%.1f") NM")
-                    }
-                }
-            }
-            if let error = bridge.status?.planError { Text(error).foregroundStyle(.orange) }
-            if let route {
-                Section("\(route.routeTitle) · \(route.sourceLabel)") {
-                    if let runway = route.departureRunway { Text("起飞跑道   \(runway)") }
-                    if let runway = route.arrivalRunway { Text("到达跑道   \(runway)") }
-                    if let sid = route.sid { Text("离场   \(sid)") }
-                    if let star = route.star { Text("到达   \(star)") }
-                    if let approach = route.approach { Text("进近   \(approach)") }
-                    if let legs = route.reportedLegs {
-                        DisclosureGroup("航电返回的航路段 · \(legs.count)") {
-                            Text(legs.isEmpty ? "未返回中间航点" : legs.joined(separator: " → "))
-                        }
-                    }
-                    if let changes = route.procedureChanges, !changes.isEmpty {
-                        Text("计划变化 · " + changes.joined(separator: " · ")).foregroundStyle(.orange)
-                    }
-                    if let cruise = route.cruise?.nonblank { Text("巡航   \(cruise) ft") }
-                    if let alternate = route.alternate?.nonblank { Text("备降   \(alternate)") }
-                    if let cycle = route.airac?.nonblank { Text("AIRAC   \(cycle)") }
-                }
-                ForEach(route.waypoints.indices, id: \.self) { i in
-                    let fix = route.waypoints[i]
-                    let active = i == plane?.navigation?.index
-                    Button {
-                        bridge.clearLayout()
-                        selection = fix
-                        following = false
-                        panel = .map
-                    } label: {
-                        VStack(alignment: .leading) {
-                            if fix.breakBefore && route.endpointsOnly != true { Text("// 航路中断").font(.caption).foregroundStyle(.orange) }
-                            HStack {
-                                Label(fix.ident, systemImage: active ? "diamond.fill" : "diamond")
-                                    .strikethrough(plane?.navigation?.method == "DIR EST" && i > 0 && i < (plane?.navigation?.index ?? 0))
-                                Spacer()
-                                if let segment = fix.segment { Text(segment).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            Text("\(fix.lat, specifier: "%.4f")°   \(fix.lon, specifier: "%.4f")°").font(.caption)
-                        }
-                    }.foregroundStyle(active ? Color.pink : .primary)
-                }
-                if route.trailingDiscontinuity == true {
-                    Text("// 航路中断").font(.caption).foregroundStyle(.orange)
-                }
-            } else { Text("等待 MSFS、PLN 或 SimBrief 航路") }
-        }.listStyle(.plain)
     }
 
     private var airports: some View {
@@ -291,7 +220,6 @@ struct FlightDeck: View {
 
     private func loadLayout(_ id: String) {
         following = false
-        selection = nil
         bridge.loadAirport(id)
     }
 }
