@@ -53,7 +53,9 @@ run(`
     {id:"building",type:"fill","source-layer":"building",paint:{}},
     {id:"old-runway",type:"line","source-layer":"aeroway"},
     {id:"road",type:"line"},
-    {id:"highway-shield-non-us",type:"symbol",filter:["has","ref"]},
+    {id:"highway-shield-non-us",type:"symbol","source-layer":"transportation_name",filter:["has","ref"]},
+    {id:"road_shield_us",type:"symbol","source-layer":"transportation_name",filter:["has","ref"]},
+    {id:"road-name",type:"symbol","source-layer":"transportation_name",filter:["has","name"]},
     {id:"city",type:"symbol"}
   ]});
 `);
@@ -77,8 +79,11 @@ run("drawLayout(true)"); // No synthetic paths over the OSM airport.
 console.log("Positron airport layers, rotated dateline and demo framing passed");
 
 assert.ok(!ids.includes("osm-runway-ref"));
-assert.deepEqual(JSON.parse(run('JSON.stringify(styled.layers.find(l=>l.id==="highway-shield-non-us").filter)')),
-  ["all",["has","ref"],["!=",["get","subclass"],"footway"]]);
+for (const id of ["highway-shield-non-us","road_shield_us"]) {
+  assert.deepEqual(JSON.parse(run(`JSON.stringify(styled.layers.find(l=>l.id==="${id}").filter)`)),
+    ["all",["has","ref"],["!=",["get","class"],"path"]]);
+}
+assert.deepEqual(JSON.parse(run('JSON.stringify(styled.layers.find(l=>l.id==="road-name").filter)')),["has","name"]);
 const signs=[];
 let boxes=0;
 ctx.fillRect=()=>boxes++;
