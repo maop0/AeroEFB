@@ -144,11 +144,13 @@ function drawAirportLabels(online) {
       ctx.lineWidth=3;
       ctx.strokeStyle="#fff";
       ctx.strokeText(text,x,y+.5);
-    } else {
-      ctx.fillStyle=end?"#19354f":"#ffffffed";
-      ctx.fillRect(x-half,y-size/2-2,half*2,size+4);
+      ctx.fillStyle="#172638";
+      ctx.fillText(text,x,y+.5);
+      return;
     }
-    ctx.fillStyle=end?(text===layout?.runway?"#55edff":"white"):taxi?"#172638":"#064f7b";
+    ctx.fillStyle=end?"#19354f":"#ffffffed";
+    ctx.fillRect(x-half,y-size/2-2,half*2,size+4);
+    ctx.fillStyle=end?(text===layout?.runway?"#55edff":"white"):"#064f7b";
     ctx.fillText(text,x,y+.5);
   }
   const strips=[];
