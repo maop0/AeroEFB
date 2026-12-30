@@ -28,7 +28,12 @@ async function run(port, args, check) {
 }
 
 await run(18380, ["--demo"], async (api, base) => {
-  assert.match(await (await fetch(base)).text(), /AeroEFB/);
+  const panel=await fetch(base);
+  assert.match(panel.headers.get("content-security-policy"),/connect-src [^;]*https:\/\/tiles\.openfreemap\.org/);
+  assert.match(await panel.text(), /AeroEFB/);
+  for (const asset of ["vendor/maplibre-gl.js","map.js","positron.js","map.css"]) {
+    assert.equal((await fetch(base+"/map/"+asset)).status,200,asset);
+  }
   assert.equal((await (await fetch(base + "/land.json")).json()).length, 128);
   assert.equal((await (await api("status")).json()).mode, "demo");
   const telem = await (await api("telemetry")).json();

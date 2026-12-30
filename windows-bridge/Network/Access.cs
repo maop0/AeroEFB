@@ -11,7 +11,9 @@ static class Access
             var req = ctx.Request;
             var headers = ctx.Response.Headers;
             headers.CacheControl = "no-store";
-            headers.ContentSecurityPolicy = "default-src 'self'; frame-ancestors 'none'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*";
+            headers.ContentSecurityPolicy = "default-src 'self'; frame-ancestors 'none'; worker-src 'self' blob:; " +
+                "img-src 'self' data: blob: https://tiles.openfreemap.org; " +
+                "connect-src 'self' ws://127.0.0.1:* ws://localhost:* https://tiles.openfreemap.org";
             if (!req.IsHttps)
             {
                 if (ctx.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote) ||

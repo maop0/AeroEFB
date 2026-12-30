@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; worker-src blob:; img-src data: blob: https://tiles.openfreemap.org; connect-src https://tiles.openfreemap.org">
+  <title>AeroEFB</title>
+  <link rel="stylesheet" href="map.css">
+  <script defer src="vendor/maplibre-gl.js"></script>
+  <script defer src="positron.js"></script>
+  <script defer src="map.js"></script>
+  <script defer src="ipad.js"></script>
+</head>
+<body class="ipad">
+  <div id="basemap" aria-hidden="true"></div>
+  <canvas id="overlay" aria-label="本机、附近飞机与航路"></canvas>
+  <div id="credits"></div>
+  <div id="distance"></div>
+  <button id="target" hidden></button>
+</body>
+</html>

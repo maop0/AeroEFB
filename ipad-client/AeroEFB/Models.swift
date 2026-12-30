@@ -1,9 +1,7 @@
 import Foundation
-import CoreLocation
 
-struct Location: Decodable {
+struct Location: Codable {
     let lat, lon: Double
-    var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
 }
 
 struct Status: Decodable {
@@ -24,33 +22,27 @@ struct Status: Decodable {
     }
 }
 
-struct Traffic: Decodable {
-    struct Icon: Decodable, Hashable {
+struct Traffic: Codable {
+    struct Icon: Codable, Hashable {
         let model: String
         let outline: [Int]
         let spanM, lengthM: Double?
     }
     let ownIcon: Icon?
-    struct Target: Decodable {
+    struct Target: Codable {
         let icon: Icon?
         let id: UInt32
         let callsign: String
         let lat, lon, altitudeFt, headingTrue, gsKt: Double
         let onGround: Bool
-        var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
-        var detail: String {
-            let altitude = onGround ? "地面" : String(format: "%.0f ft", altitudeFt)
-            return (icon.map { $0.model + " · " } ?? "") + altitude +
-                String(format: " · %.0f kt · %03d°T", gsKt, Int(headingTrue.rounded()) % 360)
-        }
     }
     let timestamp: String?
     let targets: [Target]
 }
 
-struct Telemetry: Decodable {
-    struct Avionics: Decodable {
-        struct Guidance: Decodable {
+struct Telemetry: Codable {
+    struct Avionics: Codable {
+        struct Guidance: Codable {
             let localizer, glideslope: String
         }
         let guidance: Guidance?
@@ -89,15 +81,14 @@ struct Telemetry: Decodable {
         }
     }
     let avionics: Avionics?
-    struct Aircraft: Decodable { let title, callsign: String }
-    struct Position: Decodable {
+    struct Aircraft: Codable { let title, callsign: String }
+    struct Position: Codable {
         let lat, lon, altitudeFt, indicatedFt, aglFt: Double
-        var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
     }
-    struct Speed: Decodable { let iasKt, tasKt, gsKt, mach, verticalFpm: Double }
-    struct Attitude: Decodable { let headingTrue, headingMagnetic, trackTrue, pitch, bank: Double }
-    struct Weather: Decodable { let windDirection, windSpeedKt, temperatureC: Double }
-    struct Navigation: Decodable {
+    struct Speed: Codable { let iasKt, tasKt, gsKt, mach, verticalFpm: Double }
+    struct Attitude: Codable { let headingTrue, headingMagnetic, trackTrue, pitch, bank: Double }
+    struct Weather: Codable { let windDirection, windSpeedKt, temperatureC: Double }
+    struct Navigation: Codable {
         let ident, method: String
         let index: Int
         let distanceNm: Double
@@ -121,13 +112,12 @@ struct Telemetry: Decodable {
     let paused, onGround: Bool
 }
 
-struct Plan: Decodable, Equatable {
-    struct Fix: Decodable, Equatable {
+struct Plan: Codable, Equatable {
+    struct Fix: Codable, Equatable {
         let ident: String
         let lat, lon: Double
         let breakBefore: Bool
         let segment: String?
-        var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
     }
     let source, origin, destination: String
     let endpointsOnly: Bool?
@@ -142,23 +132,32 @@ struct Plan: Decodable, Equatable {
     let cruise, alternate, airac: String?
 }
 
-struct Airport: Decodable {
-    struct Frequency: Decodable { let name: String; let mhz: Double }
-    struct Feature: Decodable {
-        struct Properties: Decodable { let kind, name: String }
-        struct Geometry: Decodable {
+struct Airport: Codable {
+    struct Frequency: Codable { let name: String; let mhz: Double }
+    struct Feature: Codable {
+        struct Properties: Codable { let kind, name: String; let width: Double? }
+        struct Geometry: Codable {
             enum CodingKeys: String, CodingKey { case type, coordinates }
-            let points: [CLLocationCoordinate2D]
+            let type: String
+            let coordinates: [[Double]]
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(type, forKey: .type)
+                if type == "Point" { try c.encode(coordinates.first, forKey: .coordinates) }
+                else { try c.encode(coordinates, forKey: .coordinates) }
+            }
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
-                let type = try c.decode(String.self, forKey: .type)
+                type = try c.decode(String.self, forKey: .type)
                 let coords = type == "Point"
                     ? [try c.decode([Double].self, forKey: .coordinates)]
                     : try c.decode([[Double]].self, forKey: .coordinates)
-                points = coords.compactMap { p in
-                    guard p.count == 2, abs(p[0]) <= 180, abs(p[1]) <= 90 else { return nil }
-                    return CLLocationCoordinate2D(latitude: p[1], longitude: p[0])
+                guard coords.count >= (type == "Point" ? 1 : 2),
+                      coords.allSatisfy({ $0.count == 2 && abs($0[0]) <= 180 && abs($0[1]) <= 90 }) else {
+                    throw DecodingError.dataCorruptedError(forKey: .coordinates, in: c,
+                                                           debugDescription: "Invalid airport coordinates")
                 }
+                coordinates = coords
             }
         }
         let properties: Properties

@@ -164,7 +164,7 @@ struct FlightDeck: View {
                         Toggle("实际航迹", isOn: $trail)
                         Toggle("附近飞机（含 vPilot）", isOn: $showTraffic)
                     } label: { Image(systemName: "safari") }.accessibilityLabel("朝向、航迹和附近飞机")
-                    Button { following = false; selection = nil; fit += 1 } label: {
+                    Button { bridge.clearLayout(); following = false; selection = nil; fit += 1 } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                     }.disabled(route == nil).accessibilityLabel("全航路")
                     Button { following.toggle(); selection = nil } label: {
@@ -237,6 +237,7 @@ struct FlightDeck: View {
                     let fix = route.waypoints[i]
                     let active = i == plane?.navigation?.index
                     Button {
+                        bridge.clearLayout()
                         selection = fix
                         following = false
                         panel = .map
@@ -275,8 +276,9 @@ struct FlightDeck: View {
             if !bridge.layoutMessage.isEmpty { Text(bridge.layoutMessage).foregroundStyle(.orange) }
             if let airport = bridge.airport {
                 Section("\(airport.icao) · \(airport.source)") {
-                    Text(airport.name)
-                    if airport.source == "DEMO" { Text("虚构布局，仅用于演示").foregroundStyle(.orange) }
+                    if airport.source == "DEMO" {
+                        Text("在线显示 OpenStreetMap，离线使用虚构示意图").foregroundStyle(.orange)
+                    } else { Text(airport.name) }
                     ForEach(airport.frequencies.indices, id: \.self) { i in
                         let f = airport.frequencies[i]
                         Text("\(f.name)   \(f.mhz, specifier: "%.3f") MHz")

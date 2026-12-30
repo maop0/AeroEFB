@@ -14,7 +14,7 @@ Windows x64 需要 .NET 10 SDK 或 ASP.NET Core Runtime 10。使用源码构建�
 dotnet run --project windows-bridge -- --demo --open
 ```
 
-预览页在 [本机 8380 端口](http://127.0.0.1:8380/)。只在本机调试时无需配对。网页可查看实时仪表、航迹和航点，支持拖动、滚轮缩放、跟随及全航路。点击右侧航点可定位。浏览器底图用随项目保存的低分辨率海岸线，只适合查看航路概况。
+预览页在 [本机 8380 端口](http://127.0.0.1:8380/)。只在本机调试时无需配对。网页可查看实时仪表、航迹和航点，支持拖动、滚轮缩放、跟随及全航路。点击右侧航点可定位。演示模式下可直接打开[香港机场](http://127.0.0.1:8380/?airport=VHHH)或[成田机场](http://127.0.0.1:8380/?airport=RJAA)。
 
 - 演示每 6 分钟循环一次，沿 VHHH → RJAA 飞行。机型、呼号、航点、机场几何和运动参数均为演示数据。速度仪表和 ETA 按示例地速计算，与加速播放时间不同。
 - 不传 `--demo` 时只尝试真实模拟器。找不到 SDK 时显示 `sdkMissing`，不会填充虚构飞机或机场。
@@ -23,7 +23,7 @@ dotnet run --project windows-bridge -- --demo --open
 ## 连接 iPad
 
 1. 在 Windows 上用 `ipconfig` 找到连接 iPad 所在 Wi-Fi 或以太网的 IPv4。把下面示例中的 `192.168.1.100` 换成本机地址。局域网监听需要显式指定，程序不修改防火墙。
-2. 在 Mac 用 Xcode 打开 `ipad-client/AeroEFB.xcodeproj`，选择 AeroEFB 目标、自己的签名团队、可用的 Bundle Identifier 和 iPadOS 17 或更新版本的 iPad。运行工程并允许访问本地网络。
+2. 在 Mac 保留仓库目录结构，iPad 工程会从同级的 `windows-bridge/wwwroot` 打包 `map` 目录和 `land.json`。用 Xcode 打开 `ipad-client/AeroEFB.xcodeproj`，选择 AeroEFB 目标、自己的签名团队、可用的 Bundle Identifier 和 iPadOS 17 或更新版本的 iPad。运行工程并允许访问本地网络。
 3. 点击右上角连接状态，选择发现的电脑或手动输入 IP 和端口，输入 Windows 控制台的 40 位配对码。连接成功后点击「完成」。重新打开应用时会从钥匙串取回配对信息。若网络隔离或 Bonjour 不可用，尝试手动输入 IP。若 IP 改变，重新指定新地址并重启 Bridge。
 4. 使用已信任的专用局域网。Windows 防火墙只需允许本地子网访问专用网络上的 Bridge TCP 端口。不要做公网端口转发。Bonjour 发现依赖组播和 Windows DNS 服务。
 
@@ -45,6 +45,14 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 ```
 
 在源码根目录下将 `.\AeroEFB.Bridge.exe` 替换为 `dotnet run --project windows-bridge --` 即可。Bridge 每 3 秒重试连接。进入驾驶舱后应开始推送数据。初始化时若找不到 DLL，安装后重新启动 Bridge。仅连接本机时省略 `--lan` 及其地址。无需修改模拟器的远程 SimConnect 配置。
+
+### 地图与机场
+
+网页和 iPad 使用 [OpenFreeMap Positron](https://openfreemap.org/quick_start/)。拖动或放大到任意机场即可看到 OpenStreetMap 的地面要素。深蓝灰色为跑道，浅蓝灰色为滑行道，黄色细线为滑行道中心线。继续放大可查看停机坪、航站楼等建筑轮廓，以及有数据的滑行道和登机口编号。
+
+「机场图」按 ICAO 定位到 Bridge 提供的机场。真实模式保留模拟器的跑道端标识、选定跑道高亮、滑行道中心线和机位。OSM 数据与模拟器地景可能存在偏差，线宽为显示样式。演示模式联网时隐藏虚构的地面布局，避免与实际建筑和跑道重叠。
+
+两端直接向 `tiles.openfreemap.org` 请求样式、字体和当前视野的瓦片。请求会反映浏览区域，配对码和遥测不发送给地图服务。首次加载失败、离线或 WebGL 不可用时，回退到随应用保存的低分辨率海岸线，仍可查看本地航路、飞机和 Bridge 机场图。仅供模拟飞行。
 
 ### 附近飞机与 VATSIM
 
@@ -108,8 +116,8 @@ LOC 和 G/S 独立显示模拟器 AP 的预位、截获或未知。Bridge 校验
 
 ### iPad 操作
 
-- 地图支持拖动、双指缩放、北向上、航迹向上和机头向上。罗盘菜单控制朝向和航迹开关。底栏可横向滚动，点高度切换海拔与指示高度。MapKit 底图可能需要联网，遥测和用户航图走本地。
-- 机场页可选择起降机场或输入 ICAO。真实模式按需读取 SimConnect 设施，显示跑道、滑行道中心线和机位，机场页可查看频率。图上线宽为显示样式。演示模式只有 VHHH 和 RJAA 的虚构示意图。机场设施的完整度、位置和机位编号仍需对照安装的地景验证。
+- 地图支持拖动、双指缩放、北向上、航迹向上和机头向上。罗盘菜单控制朝向和航迹开关。底栏可横向滚动，点高度切换海拔与指示高度。遥测和用户航图走本地。
+- 机场页可选择起降机场或输入 ICAO，真实模式按需读取 SimConnect 设施和频率。演示模式提供 VHHH 和 RJAA。点「全航路」退出机场图。
 - 航图库可填写机场、选择 SID、STAR、ILS、TAXI 等类别，导入自己有权使用的未加密 PDF。支持搜索、收藏、标签、宽屏分屏、缩放和 Pencil 手写。PDF 与每页笔迹分开保存在应用的 Documents/Charts 目录，不会在无地理参考的航图上叠加飞机。
 - 当前是控制台 Bridge 和本机网页。WPF 托盘、二维码配对、独立机型 FMS 适配、精确滑行引导、地理配准、在线航图库、全球 VATSIM 网络视图、天气预报和飞行记录属于后续开发范围。
 
@@ -137,4 +145,6 @@ xcodebuild -project ipad-client/AeroEFB.xcodeproj -scheme AeroEFB -destination '
 
 [协议及失效处理](docs/protocol.md) · [微软 SimConnect 数据订阅](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_requestdataonsimobject/) · [活动航路路径](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/general/simconnect_requestsystemstate/) · [机场设施定义](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/facilities/simconnect_addtofacilitydefinition/) · [SimBrief OFP](https://developers.navigraph.com/docs/simbrief/fetching-ofp-data) · [Apple 本地网络](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
-网页 `land.json` 来自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按多边形环提取并保留四位小数，遵循其[公共领域条款](https://www.naturalearthdata.com/about/terms-of-use/)。
+在线地图由 [OpenFreeMap](https://openfreemap.org/) 提供，使用 [© OpenMapTiles](https://openmaptiles.org/docs/schema/) 的 `aeroway` 和 `building` 图层，数据来自 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。网页和 iPad 共用 `windows-bridge/wwwroot/map`，其中 `vendor` 目录包含 npm 包 `maplibre-gl@5.24.2` 的 `dist/maplibre-gl.js` 和[许可证](windows-bridge/wwwroot/map/vendor/LICENSE.txt)。
+
+离线底图 `land.json` 来自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按多边形环提取并保留四位小数，遵循其[公共领域条款](https://www.naturalearthdata.com/about/terms-of-use/)。

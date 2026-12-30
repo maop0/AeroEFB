@@ -14,7 +14,9 @@ const page = createContext({
   URLSearchParams, location:{search:""}, fetch:()=>new Promise(()=>{}), setInterval(){}
 });
 const run = code => runInContext(code,page);
-run(readFileSync(new URL("../windows-bridge/wwwroot/panel.js",import.meta.url),"utf8"));
+for (const script of ["map/positron","map/map","panel"]) {
+  run(readFileSync(new URL("../windows-bridge/wwwroot/"+script+".js",import.meta.url),"utf8"));
+}
 run(`
   layout={metresPerDegree:111195*Math.cos(51.47*rad)};
   const jumbo=silhouette({spanM:79.75,lengthM:72.72,outline:[0,-210,230,50,0,210]});
@@ -44,3 +46,31 @@ assert.ok(a.size.radius+b.size.radius<b.x-a.x);
 run("scale*=5;drawTraffic([])");
 close(run("visibleTargets[0].size.radius*2"),37.57);
 console.log("Airport scale, minimum size and adjacent stands passed");
+
+run(`
+  const styled=airportStyle({layers:[
+    {id:"background",type:"background"},
+    {id:"building",type:"fill","source-layer":"building",paint:{}},
+    {id:"old-runway",type:"line","source-layer":"aeroway"},
+    {id:"road",type:"line"},
+    {id:"city",type:"symbol"}
+  ]});
+`);
+const ids=Array.from(run("styled.layers.map(l=>l.id)"));
+assert.ok(!ids.includes("old-runway"));
+for(const layer of ["apron","taxiway","taxi-area","runway","runway-area","gate-ref","taxiway-ref","runway-ref"]) {
+  const spec=run('styled.layers.find(l=>l.id==="osm-'+layer+'")');
+  assert.equal(spec.source,"openmaptiles");
+  assert.equal(spec["source-layer"],"aeroway");
+}
+assert.ok(ids.indexOf("road")<ids.indexOf("osm-runway"));
+assert.ok(ids.indexOf("building")>ids.indexOf("osm-apron"));
+assert.ok(ids.indexOf("building")<ids.indexOf("city"));
+run("bearing=90;scale=1000;focus=[179.99,0]");
+const [x,y]=run("loc([-179.99,0])");
+close(x,450);close(y,280);
+run("setLayout({icao:'VHHH',source:'DEMO',center:{lon:113.9185,lat:22.308},features:[]})");
+assert.equal(run("bearing"),0);
+assert.ok(run("scale*360/512")>=2**12);
+run("drawLayout(true)"); // No synthetic paths over the OSM airport.
+console.log("Positron airport layers, rotated dateline and demo framing passed");

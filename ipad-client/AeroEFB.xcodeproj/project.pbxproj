@@ -11,6 +11,8 @@
         AE0000000000000000000103 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000203 /* Models.swift */; };
         AE0000000000000000000104 /* MovingMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000204 /* MovingMap.swift */; };
         AE0000000000000000000105 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000205 /* Pairing.swift */; };
+        AE0000000000000000000106 /* map in Resources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000206; };
+        AE0000000000000000000107 /* land.json in Resources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000207; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -24,12 +26,14 @@
             isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AeroEFB.app; sourceTree = BUILT_PRODUCTS_DIR;
         };
         AE0000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        AE0000000000000000000206 /* map */ = {isa = PBXFileReference; lastKnownFileType = folder; name = map; path = "../windows-bridge/wwwroot/map"; sourceTree = SOURCE_ROOT; };
+        AE0000000000000000000207 /* land.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = land.json; path = "../windows-bridge/wwwroot/land.json"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
         AE0000000000000000000005 = {
             isa = PBXGroup;
-            children = (AE0000000000000000000006, AE0000000000000000000004, AE0000000000000000000007,);
+            children = (AE0000000000000000000006, AE0000000000000000000206, AE0000000000000000000207, AE0000000000000000000004, AE0000000000000000000007,);
             sourceTree = "<group>";
         };
         AE0000000000000000000006 /* AeroEFB */ = {
@@ -69,7 +73,7 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
-        AE0000000000000000000010 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        AE0000000000000000000010 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AE0000000000000000000106, AE0000000000000000000107,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXNativeTarget section */
