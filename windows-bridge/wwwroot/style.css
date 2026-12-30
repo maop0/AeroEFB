@@ -1,8 +1,8 @@
 :root { color-scheme:dark; font: 15px "Segoe UI",system-ui,sans-serif; color:#e8f2f9; background:#0a131f;
   --line:#25374a; --cyan:#59deef; --pink:#f28edc; font-variant-numeric:tabular-nums }
 * {box-sizing:border-box}
-body {margin:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:100dvh}
-header,footer,strong,.tools,label {display:flex; align-items:center}
+body {margin:0; display:grid; grid-template-rows:auto auto minmax(0,1fr); height:100dvh}
+header,#instruments,strong,.tools,label {display:flex; align-items:center}
 header {padding:16px 24px;gap:20px;border-bottom:1px solid var(--line)}
 strong {font-size:22px;letter-spacing:-.8px;gap:7px}
 svg {width:32px; fill:var(--cyan)}
@@ -57,13 +57,13 @@ li button {margin-left:auto;padding:6px 10px;font-size:13px;color:var(--cyan);wh
 li::before {content:"◇";color:#8198af;padding:0 12px 0 4px}
 li.selected,li.selected::before {color:var(--pink);font-weight:bold}
 li.selected::before {content:"◆"}
-footer {border-top:1px solid var(--line);padding:20px 0;overflow:auto}
-footer div {flex:1;min-width:100px;padding:0 1.6vw;border-right:1px solid var(--line);white-space:nowrap}
-footer b {font:600 clamp(19px,2vw,30px) Consolas,monospace;display:inline-block;margin-top:6px}
-footer span {margin-left:4px;font-size:12px;color:#8faabe}
+#instruments {border-bottom:1px solid var(--line);padding:20px 0;overflow:auto}
+#instruments div {flex:1;min-width:100px;padding:0 1.6vw;border-right:1px solid var(--line);white-space:nowrap}
+#instruments b {font:600 clamp(19px,2vw,30px) Consolas,monospace;display:inline-block;margin-top:6px}
+#instruments span {margin-left:4px;font-size:12px;color:#8faabe}
 @media(max-width:760px){
   .tools {top:10px;left:10px;right:10px;font-size:13px}
   .tools button {padding:8px}
   main {grid-template-columns:1fr} aside,#flight,small{display:none} header{gap:8px;padding:10px} strong{font-size:17px} time{font-size:11px}
-  footer{padding:12px 0} footer div{padding-left:12px}
+  #instruments{padding:12px 0} #instruments div{padding-left:12px}
 }

@@ -3,7 +3,7 @@ const metrics = [["IAS","kt"],["TAS","kt"],["GS","kt"],["ALT","ft"],["VS","ft/mi
 for (const [name, unit] of metrics) {
   const cell = document.createElement("div");
   cell.innerHTML = "<label>" + name + "</label><b>—</b><span>" + unit + "</span>";
-  $("footer").append(cell);
+  $("#instruments").append(cell);
 }
 let last=0, socket, layoutRequest;
 const clock = date => date.toISOString().slice(11,19) + " Z";
@@ -35,7 +35,7 @@ function render() {
   const d = v => Math.round(v).toString().padStart(3,"0");
   const numbers=p?[p.speed.iasKt,p.speed.tasKt,p.speed.gsKt,p.position.altitudeFt,p.speed.verticalFpm,
     d(p.attitude.headingMagnetic),p.speed.mach.toFixed(2),d(p.environment.windDirection)+"°/"+Math.round(p.environment.windSpeedKt)]:[];
-  document.querySelectorAll("footer b").forEach((el,i) => el.textContent=typeof numbers[i]==="number"?Math.round(numbers[i]):numbers[i]??"—");
+  document.querySelectorAll("#instruments b").forEach((el,i) => el.textContent=typeof numbers[i]==="number"?Math.round(numbers[i]):numbers[i]??"—");
   $("#flight").textContent = p ? p.aircraft.callsign+"  ·  "+p.aircraft.title : "—";
   $("#pos").textContent = p ? p.position.lat.toFixed(5)+"°   "+p.position.lon.toFixed(5)+"°" : "—";
   const a=p?.avionics;
