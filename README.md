@@ -51,6 +51,7 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 vPilot 已将附近的飞机加载到游戏后，Bridge 通过 [SimConnect](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_requestdataonsimobjecttype/) 读取它们的位置，无需额外登录。已在 MSFS 2024 的 EGLL 地面航班与 vPilot 观察者模式下验证。每约半秒查询本机周围 100 公里内有呼号的飞机，范围还受 vPilot 的注入距离和数量限制。若启用了其他交通源，图层也可能包含 AI 飞机。没有加载到游戏里的 VATSIM 玩家不会显示。
 
 - 网页和 iPad 地图默认开启「附近飞机」。青色代表本机，黄色代表其他飞机。点飞机可查看呼号、地面状态或海拔、地速和真航向。计数包含视野外的目标。密集处放大查看。
+- 飞机轮廓按游戏实际加载的模型绘制，区分机身长短、翼形和发动机布局。点飞机可查看模型代号。vPilot 替代模型可能与玩家实际机型不同。未识别的机型按模拟器报告的翼展、发动机数量及类型近似显示，图标大小不能用于判断机翼间距。
 - 网页点「近场」放大并跟随本机。即使没有航路，也可输入四位机场代码后点「机场图」，例如[直接打开 EGLL](http://127.0.0.1:8380/?airport=EGLL)。点「附近飞机」切换图层。
 - iPad 用左上角「附近飞机」进入近场，罗盘菜单可关闭图层。在机场页输入 ICAO 可查看地面布局。旧版 Bridge 和演示模式不提供附近飞机。
 

@@ -14,7 +14,7 @@ const xy = fix => [fix.lon,merc(fix.lat)];
 let plane, plan, land = [], trail = [], last = 0, socket, legs = [];
 let focus = [126,32], scale = 1, mode = "fit", drag;
 let layout, layoutRequest;
-let traffic, showTraffic = true, visibleTargets = [], selectedTarget;
+let traffic, ownIcon, showTraffic = true, visibleTargets = [], selectedTarget;
 const icon = new Path2D("M0 -19 Q3 -18 3 -9 L3 -4 17 5 17 8 3 4 2 12 7 15 7 17 0 16 -7 17 -7 15 -2 12 -3 4 -17 8 -17 5 -3 -4 -3 -9 Q-3 -18 0 -19");
 const clock = date => date.toISOString().slice(11,19) + " Z";
 const width = () => canvas.clientWidth, height = () => canvas.clientHeight;
@@ -129,13 +129,26 @@ function drawLayout() {
     }
   }
 }
+function silhouette(spec) {
+  if (!spec?.outline) return;
+  const p=spec.outline, path=new Path2D();
+  let radius=0;
+  for (let i=0;i<p.length;i+=2) {
+    path.lineTo(p[i]/10,p[i+1]/10);
+    radius=Math.max(radius,p[i]/10,Math.abs(p[i+1])/10);
+  }
+  for (let i=p.length-2;i>=0;i-=2) path.lineTo(-p[i]/10,p[i+1]/10);
+  path.closePath();
+  return {path,radius};
+}
 function updateTraffic(value) {
+  if (!value) ownIcon=undefined;
   traffic=value;
   $("#traffic span").textContent=traffic?.length??"—";
   const target=traffic?.find(t=>t.id===selectedTarget);
   if (!target || !showTraffic) selectedTarget=undefined;
   $("#target").hidden=selectedTarget==null;
-  if (target) $("#target").textContent=target.callsign+"  ·  "+(target.onGround?"地面":Math.round(target.altitudeFt)+" ft")+
+  if (target) $("#target").textContent=target.callsign+(target.icon?" · "+target.icon.model:"")+"  ·  "+(target.onGround?"地面":Math.round(target.altitudeFt)+" ft")+
     "  ·  "+Math.round(target.gsKt)+" kt  ·  "+(Math.round(target.headingTrue)%360)+"°T    ×";
   draw();
 }
@@ -144,25 +157,30 @@ function drawTraffic(placed) {
   visibleTargets=[];
   if (!plane || !showTraffic || !traffic?.length) return;
   const [ownX,ownY]=loc(xy(plane.position));
-  const occupied=[{x:ownX,y:ownY,w:21,h:21},...placed.map(p=>({x:p.x,y:p.y-15,w:34,h:10}))];
+  const ownRadius=ownIcon?.radius??21;
+  const occupied=[{x:ownX,y:ownY,w:ownRadius,h:ownRadius},...placed.map(p=>({x:p.x,y:p.y-15,w:34,h:10}))];
   const w=width(), h=height();
   ctx.save();
   ctx.font="bold 12px Consolas, monospace";ctx.textAlign="center";
   ctx.lineJoin="round";ctx.strokeStyle="#071624";ctx.fillStyle="#ffcf75";
   for (const t of traffic) {
     const [x,y]=loc(xy(t));
-    if (x < -12 || y < -12 || x > w+12 || y > h+12) continue;
-    visibleTargets.push({x,y,t});
-    occupied.push({x,y,w:11,h:11});
+    const size=t.shape ? Math.min(1.35,Math.max(.73,Math.sqrt(scale/14000))) : .58;
+    const radius=Math.ceil((t.shape?.radius??19)*size);
+    if (x < -radius || y < -radius || x > w+radius || y > h+radius) continue;
+    visibleTargets.push({x,y,t,radius});
+    occupied.push({x,y,w:radius,h:radius});
     ctx.save();ctx.translate(x,y);ctx.rotate(t.headingTrue*rad);
-    ctx.scale(.58,.58);ctx.lineWidth=5;
+    ctx.scale(size,size);ctx.lineWidth=2.4/size;
     if (t.id===selectedTarget) ctx.fillStyle="#fff";
-    ctx.stroke(icon);ctx.fill(icon);ctx.restore();
+    const path=t.shape?.path??icon;
+    ctx.stroke(path);ctx.fill(path);ctx.restore();
   }
   ctx.lineWidth=4;
-  for (const {x,y,t} of visibleTargets) {
+  for (const {x,y,t,radius} of visibleTargets) {
     const half=ctx.measureText(t.callsign).width/2+4;
-    for (const [cx,cy] of [[x,y-21],[x,y+21],[x+half+13,y],[x-half-13,y]]) {
+    const dy=radius+10, dx=half+radius+2;
+    for (const [cx,cy] of [[x,y-dy],[x,y+dy],[x+dx,y],[x-dx,y]]) {
       if (cx<half || cx>w-half || cy<10 || cy>h-10 ||
           occupied.some(p=>Math.abs(p.x-cx)<p.w+half && Math.abs(p.y-cy)<p.h+9)) continue;
       occupied.push({x:cx,y:cy,w:half,h:9});
@@ -261,7 +279,8 @@ function draw() {
     ctx.save();
     ctx.translate(...loc(xy(plane.position)));ctx.rotate(plane.attitude.headingTrue*rad);
     ctx.fillStyle="#55edff";ctx.strokeStyle="#09233a";ctx.lineWidth=2;
-    ctx.stroke(icon);ctx.fill(icon);ctx.restore();
+    const path=ownIcon?.path??icon;
+    ctx.stroke(path);ctx.fill(path);ctx.restore();
   }
   for (const id of ["fit","follow"]) $("#"+id).classList.toggle("active",mode===id);
 }
@@ -365,7 +384,11 @@ function connect() {
       if (!msg.connected && layoutRequest) { clearLayout();mode="fit"; }
       if (!msg.valid) { plane=null; trail=[];updateTraffic();render(); }
     } else if (msg.type==="flightplan") route(msg.plan);
-    else if (msg.type==="traffic") updateTraffic(msg.timestamp ? msg.targets : undefined);
+    else if (msg.type==="traffic") {
+      ownIcon=silhouette(msg.ownIcon);
+      for (const t of msg.targets) t.shape=silhouette(t.icon);
+      updateTraffic(msg.timestamp ? msg.targets : undefined);
+    }
     else if (msg.type==="telemetry") {
       if (plane && Math.abs(wrap(plane.position.lon-msg.position.lon))>2) trail=[];
       plane=msg;
@@ -399,11 +422,11 @@ canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.8:1.25);};
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,...focus];};
 canvas.onpointerup=e=>{
   if (!drag || Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>5) return;
-  let nearest=16;
+  let nearest=Infinity;
   selectedTarget=undefined;
-  for (const {x,y,t} of visibleTargets) {
+  for (const {x,y,t,radius} of visibleTargets) {
     const distance=Math.hypot(x-e.offsetX,y-e.offsetY);
-    if (distance<nearest) {nearest=distance;selectedTarget=t.id;}
+    if (distance<=Math.max(16,radius) && distance<nearest) {nearest=distance;selectedTarget=t.id;}
   }
   updateTraffic(traffic);
 };

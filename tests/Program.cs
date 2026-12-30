@@ -29,11 +29,14 @@ Check(state.Read().Telemetry?.Sequence == 2, "recovery");
     static byte[] TrafficReply(uint request, uint entry, uint count, uint id, string callsign,
                         bool user = false, double latitude = 51.47)
     {
-        using var stream = new MemoryStream(new byte[128]);
+        using var stream = new MemoryStream(new byte[280]);
         using var w = new BinaryWriter(stream);
-        foreach (uint word in new uint[] { 128, 1, 9, request, id, 7, 0, entry, count, 8 }) w.Write(word);
+        foreach (uint word in new uint[] { 280, 1, 9, request, id, 7, 0, entry, count, 12 }) w.Write(word);
         foreach (double value in new[] { user ? 1.0 : 0, latitude, -0.47, 97, -90, 4.5, 1 }) w.Write(value);
         w.Write(Encoding.ASCII.GetBytes(callsign));
+        stream.Position = 128;
+        w.Write(2.0); w.Write(65.0); w.Write(1.0);
+        w.Write(Encoding.ASCII.GetBytes(user ? "A330-300 (RR)" : "Asobo PassiveAircraft A350-1000"));
         return stream.ToArray();
     }
     var scan = new TrafficScan();
@@ -41,11 +44,23 @@ Check(state.Read().Telemetry?.Sequence == 2, "recovery");
     var request = scan.Begin(1600);
     Check(scan.Receive(TrafficReply(old, 1, 1, 123, "LATE")) == null, "ignore late traffic");
     var other = TrafficReply(request, 2, 4, 42, "BAW211");
-    Check(scan.Receive(other.AsSpan(0,127)) == null, "ignore truncated traffic");
+    Check(scan.Receive(other.AsSpan(0,279)) == null, "ignore truncated traffic");
     Check(scan.Receive(other) == null && scan.Receive(other) == null, "duplicate traffic entry");
     Check(scan.Receive(TrafficReply(request, 1, 4, 540672, "B-5913", true)) == null, "exclude actual ownship ID");
     Check(scan.Receive(TrafficReply(request, 4, 4, 43, "INVALID", latitude: double.NaN)) == null, "wait for full scan");
     var targets = scan.Receive(TrafficReply(request, 3, 4, 44, ""));
+    Check(targets?[0].Icon.Model == "A350-1000" && scan.OwnIcon?.Model == "A330-300", "model from native title");
+    var jumbo = AircraftIcon.Identify("Asobo PassiveAircraft A380-800", 2, 80, false);
+    var narrow = AircraftIcon.Identify("Asobo PassiveAircraft B737-800", 4, 36, false);
+    Check(jumbo.Engines == 4 && narrow.Engines == 2 && jumbo.Outline.Length == narrow.Outline.Length + 12,
+        "model overrides incorrect engine count and adds an outboard pod on each wing");
+    Check(jumbo.Outline.Max() > narrow.Outline.Max(), "larger A380");
+    Check(AircraftIcon.Identify("Boeing 747-8", 2, 0, false).Engines == 4 &&
+        AircraftIcon.Identify("A346", 2, 0, false).Engines == 4, "four-engine families");
+    Check(AircraftIcon.Identify("Cessna 172", 0, 0, false).Engines == 1 &&
+        AircraftIcon.Identify("MD-11", 2, 0, false).Engines == 3, "single and triple");
+    Check(AircraftIcon.Identify("Unknown", 4, 76, false).Outline.Length == jumbo.Outline.Length,
+        "unmatched model uses reported engines");
     Check(targets is [{ Id: 42, Callsign: "BAW211", Lat: 51.47, Lon: -0.47, HeadingTrue: 270,
         AltitudeFt: 97, GsKt: 4.5, OnGround: true }], "traffic fields and filtering");
     state.PublishTraffic(targets!);

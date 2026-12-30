@@ -42,18 +42,46 @@ struct MovingMap: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         private final class TrafficPin: MKPointAnnotation {
             var heading = 0.0
+            var icon: Traffic.Icon?
         }
+        private var ownIcon: Traffic.Icon?
+        private var images: [Traffic.Icon: UIImage] = [:]
+
+        private func image(_ icon: Traffic.Icon?, own: Bool = false) -> UIImage? {
+            guard let icon, icon.outline.count >= 6, icon.outline.count.isMultiple(of: 2) else {
+                return UIImage(systemName: "airplane", withConfiguration:
+                    UIImage.SymbolConfiguration(pointSize: own ? 31 : 20, weight: .bold))
+            }
+            if let cached = images[icon] { return cached }
+            let p = icon.outline
+            let result = UIGraphicsImageRenderer(size: CGSize(width: 50, height: 50)).image { renderer in
+                let c = renderer.cgContext
+                c.translateBy(x: 25, y: 25)
+                c.rotate(by: .pi / 2) // Match the right-facing fallback symbol.
+                c.move(to: CGPoint(x: 0, y: CGFloat(p[1]) / 10))
+                for i in stride(from: 2, to: p.count, by: 2) {
+                    c.addLine(to: CGPoint(x: CGFloat(p[i]) / 10, y: CGFloat(p[i+1]) / 10))
+                }
+                for i in stride(from: p.count-2, through: 0, by: -2) {
+                    c.addLine(to: CGPoint(x: -CGFloat(p[i]) / 10, y: CGFloat(p[i+1]) / 10))
+                }
+                c.closePath()
+                c.fillPath()
+            }.withRenderingMode(.alwaysTemplate)
+            images[icon] = result
+            return result
+        }
+
         private final class TrafficView: MKAnnotationView {
-            let plane = UIImageView(image: UIImage(systemName: "airplane",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .bold)))
+            let plane = UIImageView(frame: CGRect(x: 13, y: 18, width: 50, height: 50))
             let label = UILabel()
 
             override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
                 super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-                bounds.size = CGSize(width: 76, height: 42)
-                centerOffset = CGPoint(x: 0, y: -10)
+                bounds.size = CGSize(width: 76, height: 68)
+                centerOffset = CGPoint(x: 0, y: -9)
                 plane.tintColor = .systemYellow
-                plane.center = CGPoint(x: 38, y: 31)
+                plane.contentMode = .center
                 plane.layer.shadowOpacity = 0.9
                 plane.layer.shadowRadius = 2
                 label.frame = CGRect(x: 0, y: 0, width: 76, height: 18)
@@ -184,6 +212,10 @@ struct MovingMap: UIViewRepresentable {
         private func updateTraffic(_ map: MKMapView, _ traffic: Traffic?) {
             guard trafficTime != traffic?.timestamp else { return }
             trafficTime = traffic?.timestamp
+            if ownIcon != traffic?.ownIcon {
+                ownIcon = traffic?.ownIcon
+                map.view(for: aircraft)?.image = image(ownIcon, own: true)
+            }
             let targets = traffic?.targets ?? []
             let ids = Set(targets.map(\.id))
             for id in pins.keys where !ids.contains(id) {
@@ -193,6 +225,7 @@ struct MovingMap: UIViewRepresentable {
                 let pin = pins[target.id] ?? TrafficPin()
                 pin.coordinate = target.coordinate
                 pin.heading = target.headingTrue
+                pin.icon = target.icon
                 pin.title = target.callsign
                 pin.subtitle = target.detail
                 if pins[target.id] == nil {
@@ -200,6 +233,7 @@ struct MovingMap: UIViewRepresentable {
                     map.addAnnotation(pin)
                 } else if let view = map.view(for: pin) as? TrafficView {
                     view.label.text = target.callsign
+                    view.plane.image = image(pin.icon)
                 }
             }
         }
@@ -322,13 +356,14 @@ struct MovingMap: UIViewRepresentable {
                     TrafficView(annotation: pin, reuseIdentifier: "traffic")
                 view.annotation = pin
                 view.label.text = pin.title
+                view.plane.image = image(pin.icon)
                 view.plane.transform = CGAffineTransform(rotationAngle: (pin.heading - mapView.camera.heading - 90) * .pi / 180)
                 return view
             }
             if point === aircraft {
                 let view = MKAnnotationView(annotation: point, reuseIdentifier: nil)
-                view.image = UIImage(systemName: "airplane", withConfiguration: UIImage.SymbolConfiguration(pointSize: 31, weight: .bold))?
-                    .withTintColor(.cyan, renderingMode: .alwaysOriginal)
+                view.tintColor = .cyan
+                view.image = image(ownIcon, own: true)
                 view.displayPriority = .required
                 view.zPriority = .max
                 view.layer.shadowOpacity = 0.85

@@ -171,12 +171,12 @@ sealed class FlightState(Options options, TimeProvider clock)
         }
     }
 
-    public void PublishTraffic(TrafficTarget[] targets)
+    public void PublishTraffic(TrafficTarget[] targets, AircraftIcon? ownIcon = null)
     {
         lock (gate)
         {
             if (latest == null) return;
-            traffic = new(clock.GetUtcNow(), targets);
+            traffic = new(clock.GetUtcNow(), targets, ownIcon);
             trafficArrived = clock.GetTimestamp();
         }
     }

@@ -51,6 +51,11 @@ for (const [i,scan] of scans.entries()) {
     assert.ok(t.headingTrue>=0 && t.headingTrue<360);
     assert.ok(Number.isFinite(t.gsKt) && Number.isFinite(t.altitudeFt));
     assert.equal(typeof t.onGround,"boolean");
+    const {model,engines,outline}=t.icon;
+    assert.ok(model && outline.length>=12 && outline.length%2===0);
+    assert.ok(outline.every(n=>Number.isInteger(n) && Math.abs(n)<=250));
+    if (/^(A380|A388|B747|A340)/.test(model)) assert.equal(engines,4);
+    if (/^(A320|B737|A350)/.test(model)) assert.equal(engines,2);
   }
 }
 const traffic = await get("traffic");

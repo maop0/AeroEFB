@@ -25,7 +25,13 @@ struct Status: Decodable {
 }
 
 struct Traffic: Decodable {
+    struct Icon: Decodable, Hashable {
+        let model: String
+        let outline: [Int]
+    }
+    let ownIcon: Icon?
     struct Target: Decodable {
+        let icon: Icon?
         let id: UInt32
         let callsign: String
         let lat, lon, altitudeFt, headingTrue, gsKt: Double
@@ -33,7 +39,8 @@ struct Traffic: Decodable {
         var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
         var detail: String {
             let altitude = onGround ? "地面" : String(format: "%.0f ft", altitudeFt)
-            return altitude + String(format: " · %.0f kt · %03d°T", gsKt, Int(headingTrue.rounded()) % 360)
+            return (icon.map { $0.model + " · " } ?? "") + altitude +
+                String(format: " · %.0f kt · %03d°T", gsKt, Int(headingTrue.rounded()) % 360)
         }
     }
     let timestamp: String?

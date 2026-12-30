@@ -249,7 +249,7 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                 }
                 break;
             case 9 when running:
-                if (traffic.Receive(data) is { } targets) state.PublishTraffic(targets);
+                if (traffic.Receive(data) is { } targets) state.PublishTraffic(targets, traffic.OwnIcon);
                 break;
             case 15 when data.Length >= 24:
                 lastResponse = Environment.TickCount64;
