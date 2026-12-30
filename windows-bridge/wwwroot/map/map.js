@@ -73,12 +73,18 @@ function setLayout(airport,runway) {
     else (p.kind==="runway"?runways:lines).push({...p,points:g.coordinates.map(project)});
   }
   const demo = airport.source==="DEMO";
-  layout = {lines, stands, runways, runway, demo, metresPerDegree:111195*Math.cos(airport.center.lat*rad)};
+  layout = {lines, stands, runways, runway, demo, center:xy(airport.center), metresPerDegree:111195*Math.cos(airport.center.lat*rad)};
   const bounds = [...runways.flatMap(r=>r.points),...stands.map(s=>s.point),xy(airport.center)];
   // The two synthetic runways do not span the real airport footprints.
   if (demo && airport.icao==="VHHH") fit([[113.878,merc(22.291)],[113.947,merc(22.335)]],.015);
   else if (demo && airport.icao==="RJAA") fit([[140.36,merc(35.733)],[140.413,merc(35.807)]],.015);
   else fit(bounds,.015);
+  // Leave room for the end signs below the Bridge toolbar.
+  const tools=$(".tools");
+  if (tools?.offsetHeight) {
+    const inset=Math.min(height()*.12,Math.max(0,tools.offsetTop+tools.offsetHeight-35));
+    focus[1]+=inset/scale;
+  }
   mode = "pan";
 }
 
@@ -87,28 +93,18 @@ function drawLayout(online) {
   if (online && layout.demo) return;
   const {lines,stands,runways,runway,metresPerDegree} = layout;
   const px = scale / metresPerDegree;
-  const labels = new Map();
-  function label(text,x,y,color,size) {
-    ctx.textAlign="center";ctx.font="bold "+size+"px Consolas, monospace";
-    ctx.strokeStyle="#0c1c2e";ctx.lineWidth=5;ctx.strokeText(text,x,y);
-    ctx.fillStyle=color;ctx.fillText(text,x,y);
-  }
   ctx.beginPath();
   for (const line of lines) {
     const [x,y]=loc(line.points[0]), [x2,y2]=loc(line.points[1]);
     if (Math.max(x,x2)<0 || Math.max(y,y2)<0 || Math.min(x,x2)>width() || Math.min(y,y2)>height()) continue;
     ctx.moveTo(x,y);ctx.lineTo(x2,y2);
-    if (px>.32 && line.name && Math.hypot(x-x2,y-y2)>40 && x>0 && x<width() && y>0 && y<height())
-      labels.set(line.name,[(x+x2)/2,(y+y2)/2]);
   }
   ctx.strokeStyle=online?"#344e6099":"#344e60";ctx.lineWidth=online?2.5:Math.max(2,px*16);ctx.stroke();
   ctx.strokeStyle=online?"#ffcf59":"#daa960";ctx.lineWidth=online?1:Math.max(.6,px*.9);ctx.stroke();
-  for (const [name,[x,y]] of labels) label(name,x,y+4,"#ffca7c",12);
   for (const stand of stands) {
     const [x,y]=loc(stand.point);
     if (x<0 || y<0 || x>width() || y>height()) continue;
     ctx.fillStyle=online?"#17577a":"#8ebad0";ctx.fillRect(x-1.5,y-1.5,3,3);
-    if (px>.83) label(stand.name,x,y-6,"#bee1f2",11);
   }
   for (const r of runways) {
     const [a,b]=r.points.map(loc), names=r.name.split("/");
@@ -121,13 +117,77 @@ function drawLayout(online) {
     if (!online || selected) stroke(selected?"#58d9eb":"#9badc1",size+2);
     stroke(selected?"#216079":online?"#4b607277":"#4b6072",size);
     ctx.setLineDash([8,6]);stroke("#edf8ff",1);ctx.setLineDash([]);
+  }
+}
+
+function drawAirportLabels(online) {
+  const z=Math.log2(scale*360/512);
+  if (z<11) return;
+  const sim=layout && !(online && layout.demo) ? layout : null;
+  const osm=online ? osmLabels : null;
+  const runways=sim?.runways.length ? sim.runways : osm?.runways??[];
+  const lines=sim?.lines.length ? sim.lines : osm?.lines??[];
+  const stands=sim?.stands.length ? sim.stands : z<14 && layout?.gates?.length ? layout.gates : osm?.stands??[];
+  const placed=[], w=width(), h=height();
+  ctx.save();
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  function label(text,x,y,kind) {
+    if (!text || x<0 || x>w || y<0 || y>h) return;
+    const end=kind==="runway", taxi=kind==="taxi";
+    const size=end?15:(taxi?12:11)+(z>=14?2:0);
+    ctx.font="bold "+size+"px Arial, sans-serif";
+    const half=Math.ceil(ctx.measureText(text).width/2)+3;
+    if (!end && placed.some(p=>Math.abs(p.y-y)<size+5 && Math.abs(p.x-x)<p.half+half+2)) return;
+    placed.push({x,y,half});
+    ctx.fillStyle=end?"#19354f":taxi?"#ffda67":"#ffffffed";
+    ctx.fillRect(x-half,y-size/2-2,half*2,size+4);
+    ctx.fillStyle=end?(text===layout?.runway?"#55edff":"white"):taxi?"#272513":"#064f7b";
+    ctx.fillText(text,x,y+.5);
+  }
+  const strips=[];
+  for (const r of runways) {
+    const [a,b]=r.points.map(loc), names=r.name.split("/");
     const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    strips.push({a,b,length:Math.hypot(b[1]-a[1],b[0]-a[0])});
     for (const [i,[x,y]] of [a,b].entries()) {
       const offset=i===0?-23:23;
-      if (names[i]) label(names[i],x+offset*Math.cos(angle),y+offset*Math.sin(angle)+4,
-                         names[i]===runway?"#55edff":"#eff8ff",15);
+      label(names[i],x+offset*Math.cos(angle),y+offset*Math.sin(angle),"runway");
     }
   }
+  for (const {name,point} of stands) {
+    const [x,y]=loc(point);
+    label(name,x,y-(sim && z>=14?11:0),"stand");
+  }
+  // Try long sections first. Short links can still carry a label at overview scale.
+  const candidates=[];
+  for (const {name,points} of lines) {
+    if (!name) continue;
+    for (let i=1;i<points.length;i++) {
+      const [x,y]=loc(points[i-1]), [u,v]=loc(points[i]);
+      const length=Math.hypot(u-x,v-y);
+      const count=Math.ceil(length/220);
+      for (let j=0;j<count;j++) {
+        const t=(j+.5)/count, cx=x+t*(u-x), cy=y+t*(v-y);
+        if (cx>=0 && cy>=0 && cx<=w && cy<=h) candidates.push({name,x:cx,y:cy,length});
+      }
+    }
+  }
+  const repeats=new Map();
+  for (const {name,x,y} of candidates.sort((a,b)=>b.length-a.length)) {
+    // Keep taxiway signs clear of the runway centreline at intersections.
+    if (strips.some(({a,b,length})=>Math.abs((x-a[0])*(b[1]-a[1])-(y-a[1])*(b[0]-a[0]))<length*10 &&
+        (x-a[0])*(x-b[0])+(y-a[1])*(y-b[1])<0)) continue;
+    const previous=repeats.get(name)??[];
+    if (previous.some(p=>Math.hypot(p.x-x,p.y-y)<125)) continue;
+    const before=placed.length;
+    label(name,x,y,"taxi");
+    if (placed.length>before) {
+      previous.push({x,y});
+      repeats.set(name,previous);
+    }
+  }
+  ctx.restore();
 }
 function silhouette(spec) {
   if (!spec?.outline) return;
@@ -292,6 +352,7 @@ function draw() {
   }
   if (!online) drawOffline(w,h);
   if (layout) drawLayout(online);
+  drawAirportLabels(online);
   const fixes = layout && mode!=="fit" ? [] : plan?.waypoints || [], next = plane?.navigation?.index;
   const direct=plane?.navigation?.method==="DIR EST" && fixes[next]?.ident===plane.navigation.ident;
   fixes.forEach((f,i) => {

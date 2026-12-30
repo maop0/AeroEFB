@@ -58,7 +58,7 @@ run(`
 `);
 const ids=Array.from(run("styled.layers.map(l=>l.id)"));
 assert.ok(!ids.includes("old-runway"));
-for(const layer of ["apron","taxiway","taxi-area","runway","runway-area","gate-ref","taxiway-ref","runway-ref"]) {
+for(const layer of ["apron","taxiway","taxi-area","runway","runway-area"]) {
   const spec=run('styled.layers.find(l=>l.id==="osm-'+layer+'")');
   assert.equal(spec.source,"openmaptiles");
   assert.equal(spec["source-layer"],"aeroway");
@@ -74,3 +74,36 @@ assert.equal(run("bearing"),0);
 assert.ok(run("scale*360/512")>=2**12);
 run("drawLayout(true)"); // No synthetic paths over the OSM airport.
 console.log("Positron airport layers, rotated dateline and demo framing passed");
+
+assert.ok(!ids.includes("osm-runway-ref"));
+const signs=[];
+ctx.fillRect=()=>{};
+ctx.fillText=(text,x,y)=>signs.push({text,x,y});
+run(`
+  const way=(ref,a,b,kind="runway")=>({properties:{class:kind,ref},
+    geometry:{type:"LineString",coordinates:[a,b]}});
+  osmLabels=airportReferences([
+    way("25R/07L",[.024,.008],[0,0]),
+    way("07L/25R",[-.024,-.008],[.002,.001]),
+    way("D7",[-.012,.02],[.012,.02],"taxiway")
+  ]);
+  focus=[0,0];scale=2**11*512/360;
+  layout.gates=[{name:"217",point:[0,-.02]}];
+  drawAirportLabels(true);
+`);
+assert.deepEqual(signs.map(s=>s.text).sort(),["07L","217","25R","D7"]);
+assert.ok(signs[0].x<450 && signs[1].x>450);
+signs.length=0;
+run("bearing=180;drawAirportLabels(true)");
+assert.ok(signs[0].x>450 && signs[1].x<450);
+signs.length=0;
+run("scale/=2;drawAirportLabels(true)");
+assert.equal(signs.length,0);
+run(`
+  layout.demo=false;
+  layout.stands=[{name:"A12",point:[0,-.02]}];
+  layout.lines=[{name:"C3",points:[[-.001,.02],[.001,.02]]}];
+  scale*=2;drawAirportLabels(true);
+`);
+assert.deepEqual(signs.map(s=>s.text).sort(),["07L","25R","A12","C3"]);
+console.log("Runway ends, rotation, overview signs and simulator precedence passed");
