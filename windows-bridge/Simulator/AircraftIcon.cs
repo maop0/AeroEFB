@@ -94,6 +94,8 @@ sealed record AircraftIcon(string Model, int Engines, int[] Outline, double Span
         double unit = Math.Clamp(10 + extent * .45, 18, 46) / extent;
         double width = spanM * unit, length = lengthM * unit;
         double body = diameter * unit, sweep = width * sweepRatio;
+        bool straight = sweepRatio < .1;
+        bool raked = sweepRatio >= .38 && engines == 2;
         // Right side, nose up. Clients mirror this continuous contour around x=0.
         List<int> points = [];
         void Point(double x, double y)
@@ -102,34 +104,66 @@ sealed record AircraftIcon(string Model, int Engines, int[] Outline, double Span
             points.Add((int)Math.Round(y * 10));
         }
         double w = width / 2, h = length / 2, r = body / 2;
-        Point(0,-h); Point(.5*r,-h+.25*r); Point(.82*r,-h+.7*r);
-        Point(.96*r,-h+1.25*r); Point(r,-h+2.2*r);
+        double nose = Math.Max(2.4 * r, length * .085);
+        Point(0, -h);
+        Point(.44 * r, -h + .12 * nose);
+        Point(.74 * r, -h + .36 * nose);
+        Point(.93 * r, -h + .67 * nose);
+        Point(r, -h + nose);
+
         double root = -length * .155;
         Point(r, root);
+        double LeadingEdge(double x)
+        {
+            double fraction = (x - r) / (w - r);
+            // Sweep increases toward the raked tips of the newer widebodies.
+            double profile = raked ? fraction * (.78 + .22 * fraction) : fraction;
+            return root + sweep * profile;
+        }
+
         void Pod(double x)
         {
-            double y = root + sweep * (x-r)/(w-r);
-            double radius = body * (engines == 4 ? .25 : .3);
-            Point(x-radius*.65, y-radius*.5);
-            Point(x-radius, y-radius*2.6);
-            Point(x-radius*.82, y-radius*3);
-            Point(x+radius*.82, y-radius*3);
-            Point(x+radius, y-radius*2.6);
-            Point(x+radius*.65, y+radius*.5);
+            double y = LeadingEdge(x);
+            double halfWidth = body * (engines == 4 ? .23 : .28);
+            double front = y - halfWidth * 2.7;
+            Point(x - halfWidth, LeadingEdge(x - halfWidth));
+            Point(x - halfWidth, front + halfWidth * .42);
+            Point(x - halfWidth * .63, front);
+            Point(x + halfWidth * .63, front);
+            Point(x + halfWidth, front + halfWidth * .42);
+            Point(x + halfWidth, LeadingEdge(x + halfWidth));
         }
-        if (!rear && engines >= 2) Pod(w*.42);
-        if (engines == 4) Pod(w*.72);
-        Point(w-.5, root+sweep); Point(w,root+sweep-.5); Point(w,root+sweep+1.6);
-        double trailing = sweepRatio < .1 ? root + 2.8 : length*.065;
-        Point(w*.4, trailing); Point(r,trailing);
+
+        Point(w * .23, LeadingEdge(w * .23) - (straight ? 0 : length * .019));
+        if (!rear && engines >= 2) Pod(w * .40);
+        if (engines == 4) Pod(w * .69);
+        Point(w * .84, LeadingEdge(w * .84));
+        Point(w, LeadingEdge(w) - (raked ? length * .026 : 0));
+        Point(w, LeadingEdge(w) + length * (straight ? .06 : .013));
+
+        double trailing = root + length * (straight ? .17 : .235);
+        Point(w * .72, straight ? trailing - length * .021 : root + sweep * .76 + length * .044);
+        Point(w * .42, trailing + (straight ? 0 : length * .065));
+        Point(w * .22, trailing);
+        Point(r, trailing);
         if (rear)
         {
-            Point(r,h*.4); Point(r+body*.65,h*.33); Point(r+body*.65,h*.68); Point(r,h*.7);
+            Point(r, h * .35);
+            Point(r + body * .38, h * .32);
+            Point(r + body * .50, h * .42);
+            Point(r + body * .42, h * .58);
+            Point(r * .90, h * .65);
         }
-        if (engines == 3) { Point(r*1.18,h*.7); Point(r*1.18,h*.82); }
-        else Point(r*.78,h*.69);
-        Point(w*.38,h*.89); Point(w*.38,h*.99);
-        Point(r*.48,h*.9); Point(0,h);
+        // A narrow tail cone and swept stabilisers leave the heading clear at map scale.
+        Point(r * (engines == 3 ? 1.05 : .79), h * (rear ? .73 : .62));
+        double tail = w * (rear ? .30 : .35);
+        Point(tail * .69, h * .76);
+        Point(tail, h * .91);
+        Point(tail * .98, h * .95);
+        Point(tail * .49, h * .90);
+        Point(r * .42, h * .89);
+        Point(r * .22, h * .975);
+        Point(0, h);
         return new(model, engines, [..points], spanM, lengthM, estimated);
     }
 }

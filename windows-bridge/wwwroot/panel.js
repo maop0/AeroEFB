@@ -15,7 +15,7 @@ let plane, plan, land = [], trail = [], last = 0, socket, legs = [];
 let focus = [126,32], scale = 1, mode = "fit", drag;
 let layout, layoutRequest;
 let traffic, ownIcon, showTraffic = true, visibleTargets = [], selectedTarget;
-const icon = new Path2D("M0 -19 Q3 -18 3 -9 L3 -4 17 5 17 8 3 4 2 12 7 15 7 17 0 16 -7 17 -7 15 -2 12 -3 4 -17 8 -17 5 -3 -4 -3 -9 Q-3 -18 0 -19");
+const icon = new Path2D("M0 -19 Q2.1 -18 2.2 -14 L2.3 -6 9 -2 17 5.8 16.8 6.7 9 4.1 2.2 2.6 Q2 8 1.6 11.8 L6.3 16.6 6.2 17.5 1 16 0 19 -1 16 -6.2 17.5 -6.3 16.6 -1.6 11.8 Q-2 8 -2.2 2.6 L-9 4.1 -16.8 6.7 -17 5.8 -9 -2 -2.3 -6 -2.2 -14 Q-2.1 -18 0 -19Z");
 const clock = date => date.toISOString().slice(11,19) + " Z";
 const width = () => canvas.clientWidth, height = () => canvas.clientHeight;
 const loc = ([lon,y]) => [width()/2 + wrap(lon-focus[0])*scale, height()/2 - (y-focus[1])*scale];
@@ -160,7 +160,7 @@ function drawAircraft(shape,heading,x,y,{sx,sy},color) {
   ctx.save();
   ctx.translate(x,y);ctx.rotate(heading*rad);
   ctx.scale(sx,sy);
-  ctx.lineWidth=(layout?1.4:2.2)/Math.max(sx,sy);
+  ctx.lineWidth=(layout?1.15:1.55)/Math.max(sx,sy);
   ctx.strokeStyle="#071624";ctx.fillStyle=color;
   const path=shape?.path??icon;
   ctx.stroke(path);ctx.fill(path);ctx.restore();
@@ -186,7 +186,7 @@ function drawTraffic(placed) {
   const w=width(), h=height();
   ctx.save();
   ctx.font="bold 12px Consolas, monospace";ctx.textAlign="center";
-  ctx.lineJoin="round";ctx.strokeStyle="#071624";ctx.fillStyle="#ffcf75";
+  ctx.lineJoin="round";ctx.strokeStyle="#071624";ctx.fillStyle="#ffda76";
   for (const t of traffic) {
     const [x,y]=loc(xy(t));
     const size=aircraftSize(t.shape);
@@ -210,7 +210,7 @@ function drawTraffic(placed) {
     }
     const {size,radius}=item;
     occupied.push({x,y,w:radius,h:radius});
-    drawAircraft(t.shape,t.headingTrue,x,y,size,t.id===selectedTarget?"#fff":"#ffcf75");
+    drawAircraft(t.shape,t.headingTrue,x,y,size,t.id===selectedTarget?"#fff":"#ffda76");
   }
   ctx.lineWidth=4;
   for (const {x,y,t,radius} of visibleTargets) {
