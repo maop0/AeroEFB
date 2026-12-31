@@ -117,3 +117,25 @@ run(`
 `);
 assert.deepEqual(signs.map(s=>s.text).sort(),["07L","25R","A12","C3"]);
 console.log("Runway ends, rotation, overview signs and simulator precedence passed");
+
+// VHHH has gate points and footways with the same ref (for example, 68).
+// Positron's ref-length filter alone treats both footways and roads as shields.
+const shieldIds = ["highway-shield-non-us","highway-shield-us-interstate","road_shield_us"];
+const shieldFilter = ["<=",["get","ref_length"],6];
+const roadNameFilter = ["has","name"];
+page.transportationLayers = [
+  ...shieldIds.map(id=>({id,type:"symbol","source-layer":"transportation_name",filter:shieldFilter})),
+  {id:"highway-name-path",type:"symbol","source-layer":"transportation_name",filter:roadNameFilter}
+];
+const labelFilters = JSON.parse(run(`JSON.stringify(
+  airportStyle({layers:transportationLayers}).layers
+    .filter(l=>l["source-layer"]==="transportation_name").map(l=>l.filter)
+)`));
+assert.deepEqual(labelFilters,[
+  ...shieldIds.map(()=>["all",shieldFilter,["!=",["get","class"],"path"]]),
+  roadNameFilter
+]);
+assert.deepEqual(page.transportationLayers.map(l=>l.filter),[
+  ...shieldIds.map(()=>shieldFilter),roadNameFilter
+]);
+console.log("Jet bridge road shields are suppressed without changing road name labels");

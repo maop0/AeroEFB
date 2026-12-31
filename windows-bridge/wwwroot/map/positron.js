@@ -23,14 +23,14 @@ function airportStyle(style) {
     layer("runway-center","line","runway","LineString",12,
       {"line-color":"#fff","line-width":width(.85,2),"line-dasharray":[6,5]})
   ];
-  const layers = style.layers.filter(l=>l["source-layer"]!=="aeroway");
-  // Numbered jet bridges can be footways, corridors or other paths.
-  // Their refs belong to the gate layer, not the road shields.
-  for (const layer of layers) {
+  const layers = style.layers.filter(l=>l["source-layer"]!=="aeroway").map(layer=>{
+    // Positron treats numbered jet bridges as road shields. The gate
+    // overlay already draws their refs from the corresponding aeroway points.
     if (layer["source-layer"]==="transportation_name" && layer.type==="symbol" && layer.id.includes("shield")) {
-      layer.filter=["all",layer.filter??true,["!=",["get","class"],"path"]];
+      return {...layer,filter:["all",layer.filter??true,["!=",["get","class"],"path"]]};
     }
-  }
+    return layer;
+  });
   const building = layers.find(l=>l["source-layer"]==="building" && l.type==="fill");
   if (building) {
     // The building layer has no airport tag. Retain Positron at city scale,
