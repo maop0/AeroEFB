@@ -3,8 +3,8 @@ let lastFit=0, lastNearby=0, lastTrack=0, lastSequence;
 let receivedTraffic;
 
 function zoomFromTrackpad(amount) {
-  // Apply an eighth of the zoom change on a logarithmic scale.
-  zoom(amount**.125);
+  // Apply one eightieth of the zoom change on a logarithmic scale.
+  zoom(amount**.0125);
 }
 
 function updateMap(state) {
