@@ -7,7 +7,6 @@
 /* Begin PBXBuildFile section */
         AE0000000000000000000100 /* AeroEFBApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000200 /* AeroEFBApp.swift */; };
         AE0000000000000000000101 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000201 /* Bridge.swift */; };
-        AE0000000000000000000102 /* Charts.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000202 /* Charts.swift */; };
         AE0000000000000000000109 /* ChartFox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000209 /* ChartFox.swift */; };
         AE000000000000000000010A /* ChartFoxLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000020A /* ChartFoxLibrary.swift */; };
         AE0000000000000000000103 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000203 /* Models.swift */; };
@@ -20,7 +19,6 @@
 /* Begin PBXFileReference section */
         AE0000000000000000000200 /* AeroEFBApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AeroEFBApp.swift; sourceTree = "<group>"; };
         AE0000000000000000000201 /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
-        AE0000000000000000000202 /* Charts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Charts.swift; sourceTree = "<group>"; };
         AE0000000000000000000209 /* ChartFox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartFox.swift; sourceTree = "<group>"; };
         AE000000000000000000020A /* ChartFoxLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartFoxLibrary.swift; sourceTree = "<group>"; };
         AE0000000000000000000203 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -46,7 +44,6 @@
             children = (
                 AE0000000000000000000200 /* AeroEFBApp.swift */,
                 AE0000000000000000000201 /* Bridge.swift */,
-                AE0000000000000000000202 /* Charts.swift */,
                 AE0000000000000000000209 /* ChartFox.swift */,
                 AE000000000000000000020A /* ChartFoxLibrary.swift */,
                 AE0000000000000000000203 /* Models.swift */,
@@ -66,7 +63,6 @@
             files = (
                 AE0000000000000000000100 /* AeroEFBApp.swift in Sources */,
                 AE0000000000000000000101 /* Bridge.swift in Sources */,
-                AE0000000000000000000102 /* Charts.swift in Sources */,
                 AE0000000000000000000109 /* ChartFox.swift in Sources */,
                 AE000000000000000000010A /* ChartFoxLibrary.swift in Sources */,
                 AE0000000000000000000103 /* Models.swift in Sources */,

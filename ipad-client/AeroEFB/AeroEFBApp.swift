@@ -197,7 +197,8 @@ struct FlightDeck: View {
                 Spacer()
                 Button(fullChart ? "分屏" : "全屏") { fullChart.toggle() }
             }.padding(.horizontal).padding(.top, 10)
-            Charts(route: route, selectedAirport: bridge.airport?.icao)
+            ChartFoxLibrary(route: route, selectedAirport: bridge.airport?.icao)
+                .padding(12)
         }
     }
 

@@ -1,6 +1,6 @@
 # AeroEFB
 
-面向 MSFS 2024 的电子飞行包原型，仅供模拟飞行。Windows Bridge 读取模拟器数据并提供本地仪表，iPad 应用通过局域网同步航路并在地图上显示，也支持查看机场布局和导入的 PDF。
+面向 MSFS 2024 的电子飞行包原型，仅供模拟飞行。Windows Bridge 读取模拟器数据并提供本地仪表，iPad 应用通过局域网同步航路并在地图上显示，也支持查看机场布局和 ChartFox 航图。
 
 **已有模拟器和 SDK 时**，在发布目录双击 `Start-MSFS.cmd`。若已启动 Bridge，直接打开[本机仪表](http://127.0.0.1:8380/)。进入驾驶舱后，点击起降机场右侧的「机场图」可查看地面布局，用「全航路」返回。按 Ctrl+C 停止控制台中的 Bridge。
 
@@ -120,12 +120,11 @@ LOC 和 G/S 独立显示模拟器 AP 的预位、截获或未知。Bridge 校验
 
 ### iPad 操作
 
-- 地图支持拖动、双指缩放、北向上、航迹向上和机头向上。罗盘菜单控制朝向和航迹开关。底栏可横向滚动，点高度切换海拔与指示高度。遥测和自行导入的 PDF 留在本地。
+- 地图支持拖动、双指缩放、北向上、航迹向上和机头向上。罗盘菜单控制朝向和航迹开关。底栏可横向滚动，点高度切换海拔与指示高度。遥测留在本地。
 - 地图页默认展示同步的全航路，可切换跟随飞机。
 - 机场页可选择起降机场或输入 ICAO，真实模式按需读取 SimConnect 设施和频率。演示模式提供 VHHH 和 RJAA。点「全航路」退出机场图。
-- 在「航图 → ChartFox」登录并授权。输入机场 ICAO，或点出发、到达、备降、地图机场或最近查看的机场。展开机场图、SID、STAR、进近等分类，按图名、编号或跑道搜索。分类和覆盖范围取决于 [ChartFox](https://chartfox.org) 收录的数据，仅供模拟飞行。PDF 和图片支持分屏、全屏与缩放。需要额外登录或无法直接打开的航图可跳转到 ChartFox。
-- 选择机场和航图时，iPad 直接向 ChartFox 查询目录和航图详情，并按需访问文件图源。机场目录在内存中缓存 15 分钟，可手动刷新。最近 8 个机场保存在本机，在线航图不会加入本地 PDF 库。通过账户菜单退出登录可清除本机令牌和最近机场。
-- 「航图 → 本地 PDF」可填写机场、选择 SID、STAR、ILS、TAXI 等类别，导入自己有权使用的未加密 PDF。支持搜索、收藏、标签、宽屏分屏、缩放和 Pencil 手写。PDF 与每页笔迹分开保存在应用的 Documents/Charts 目录，不会在无地理参考的航图上叠加飞机。
+- 打开「航图」并登录授权 ChartFox。输入机场 ICAO，或点出发、到达、备降、地图机场或最近查看的机场。展开机场图、SID、STAR、进近等分类，按图名、编号或跑道搜索。分类和覆盖范围取决于 [ChartFox](https://chartfox.org) 收录的数据，仅供模拟飞行。PDF 和图片支持分屏、全屏与缩放。需要额外登录或无法直接打开的航图可跳转到 ChartFox。
+- 选择机场和航图时，iPad 直接向 ChartFox 查询目录和航图详情，并按需访问文件图源。机场目录在内存中缓存 15 分钟，可手动刷新。最近 8 个机场保存在本机。通过账户菜单退出登录可清除本机令牌和最近机场。
 - 当前是控制台 Bridge 和本机网页。WPF 托盘、二维码配对、独立机型 FMS 适配、精确滑行引导、地理配准、全球 VATSIM 网络视图、天气预报和飞行记录属于后续开发范围。
 
 ChartFox 使用 [OAuth 公开客户端](https://chartfox.org/developers/docs/auth) 和 PKCE，回调为 `com.aeroefb.ipad://chartfox/callback`，令牌保存在本机钥匙串。应用仅请求 `charts:index`、`charts:view`、`charts:files` 和 `charts:view_source_url`。独立发布衍生应用需使用自己的客户端 ID 和回调，同步更新 `ChartFox.swift`、`Info.plist` 和开发者后台。请遵循 [ChartFox API 条款](https://chartfox.org/legal/api-terms) 和 [隐私政策](https://chartfox.org/legal/privacy)。当前授权限非商业用途。
