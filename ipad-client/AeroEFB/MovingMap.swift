@@ -32,6 +32,12 @@ struct MovingMap: UIViewRepresentable {
         trackpadPinch.delegate = context.coordinator
         trackpadPinch.cancelsTouchesInView = false
         web.addGestureRecognizer(trackpadPinch)
+        let trackpadPan = UIPanGestureRecognizer(target: context.coordinator,
+                                                 action: #selector(Coordinator.panFromTrackpad(_:)))
+        trackpadPan.allowedScrollTypesMask = .continuous
+        trackpadPan.delegate = context.coordinator
+        trackpadPan.cancelsTouchesInView = false
+        web.addGestureRecognizer(trackpadPan)
         context.coordinator.load(web)
         return web
     }
@@ -55,8 +61,8 @@ struct MovingMap: UIViewRepresentable {
         private var trafficTime: String?
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
-            // Trackpad pinches have no touch points. The canvas handles touchscreen pinches.
-            event.type == .transform
+            // The canvas handles touchscreen gestures and click-drag.
+            gestureRecognizer is UIPanGestureRecognizer ? event.type == .scroll : event.type == .transform
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -69,8 +75,17 @@ struct MovingMap: UIViewRepresentable {
             let amount = pinch.scale
             pinch.scale = 1
             guard ready, amount.isFinite, amount > 0, amount != 1, let web = pinch.view as? WKWebView else { return }
-            web.callAsyncJavaScript("zoom(amount)", arguments: ["amount": Double(amount)], in: nil, in: .page,
+            web.callAsyncJavaScript("zoomFromTrackpad(amount)", arguments: ["amount": Double(amount)], in: nil, in: .page,
                                     completionHandler: nil)
+        }
+
+        @objc func panFromTrackpad(_ pan: UIPanGestureRecognizer) {
+            guard pan.state == .began || pan.state == .changed, let web = pan.view as? WKWebView else { return }
+            let offset = pan.translation(in: web)
+            pan.setTranslation(.zero, in: web)
+            guard ready, offset != .zero else { return }
+            web.callAsyncJavaScript("panMap(x, y)", arguments: ["x": Double(offset.x), "y": Double(offset.y)],
+                                    in: nil, in: .page, completionHandler: nil)
         }
 
         func load(_ web: WKWebView) {

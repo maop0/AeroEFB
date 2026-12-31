@@ -411,7 +411,13 @@ function zoom(amount){
   if(mode==="fit")mode="pan";
   scale=Math.min(260000,Math.max(layout?500:width()/355,scale*amount));draw();
 }
-canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.8:1.25);};
+function panMap(dx,dy,origin=focus) {
+  const [x,y]=rotate(dx,dy,bearing);
+  if (mode==="follow") window.webkit?.messageHandlers?.panned?.postMessage(true);
+  mode="pan";
+  focus=[wrap(origin[0]-x/scale),origin[1]+y/scale];
+  draw();
+}
 const pointers = new Map();
 let pinch;
 function distance() {
@@ -444,10 +450,9 @@ canvas.onpointermove=e=>{
     return;
   }
   if (!drag) return;
-  const [x,y]=rotate(drag[0]-e.clientX,drag[1]-e.clientY,bearing);
-  if (Math.hypot(x,y)<=5) return;
-  if (mode==="follow") window.webkit?.messageHandlers?.panned?.postMessage(true);
-  mode="pan";focus=[wrap(drag[2]+x/scale),drag[3]-y/scale];draw();
+  const dx=e.clientX-drag[0],dy=e.clientY-drag[1];
+  if (Math.hypot(dx,dy)<=5) return;
+  panMap(dx,dy,drag.slice(2));
 };
 canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);drag=null;};
 new ResizeObserver(draw).observe(canvas);

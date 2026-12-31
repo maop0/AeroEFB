@@ -2,6 +2,11 @@
 let lastFit=0, lastNearby=0, lastTrack=0, lastSequence;
 let receivedTraffic;
 
+function zoomFromTrackpad(amount) {
+  // Apply a quarter of the zoom change on a logarithmic scale.
+  zoom(amount**.25);
+}
+
 function updateMap(state) {
   plane=state.frame;
   if ("plan" in state) {
