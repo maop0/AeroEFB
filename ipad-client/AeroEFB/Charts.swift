@@ -15,6 +15,9 @@ struct Chart: Codable, Identifiable {
 }
 
 struct Charts: View {
+    let route: Plan?
+    let selectedAirport: String?
+    @SceneStorage("charts.online") private var online = true
     @State private var charts: [Chart] = []
     @State private var open: [UUID] = []
     @State private var current: UUID?
@@ -30,8 +33,24 @@ struct Charts: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            Picker("航图来源", selection: $online) {
+                Text("ChartFox").tag(true)
+                Text("本地 PDF").tag(false)
+            }.pickerStyle(.segmented)
+            if online {
+                ChartFoxLibrary(route: route, selectedAirport: selectedAirport)
+            } else {
+                localLibrary
+            }
+        }.padding(12)
+    }
+
+    private var localLibrary: some View {
+        VStack(spacing: 8) {
             HStack {
-                Button { library.toggle() } label: { Label("航图库", systemImage: "books.vertical") }
+                Button { library.toggle() } label: {
+                    Label(library && current != nil ? "返回阅读" : "航图库", systemImage: "books.vertical")
+                }.disabled(current == nil)
                 Spacer()
                 if !library {
                     Picker("Apple Pencil", selection: $erasing) {
@@ -60,7 +79,6 @@ struct Charts: View {
                 Text("双指缩放 · Apple Pencil 批注仅保存在本机").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(12)
         .onAppear {
             do {
                 try FileManager.default.createDirectory(at: Chart.folder, withIntermediateDirectories: true)

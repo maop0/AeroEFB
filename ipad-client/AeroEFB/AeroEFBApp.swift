@@ -3,9 +3,11 @@ import SwiftUI
 @main
 struct AeroEFBApp: App {
     @StateObject private var bridge = Bridge()
+    @StateObject private var chartFox = ChartFoxSession()
     var body: some Scene {
         WindowGroup {
             FlightDeck(bridge: bridge)
+                .environmentObject(chartFox)
                 .preferredColorScheme(.dark)
                 .tint(.cyan)
         }
@@ -195,7 +197,7 @@ struct FlightDeck: View {
                 Spacer()
                 Button(fullChart ? "分屏" : "全屏") { fullChart.toggle() }
             }.padding(.horizontal).padding(.top, 10)
-            Charts()
+            Charts(route: route, selectedAirport: bridge.airport?.icao)
         }
     }
 
