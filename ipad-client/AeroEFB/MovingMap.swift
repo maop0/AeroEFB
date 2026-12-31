@@ -27,6 +27,11 @@ struct MovingMap: UIViewRepresentable {
         web.scrollView.isScrollEnabled = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.isOpaque = false
+        let trackpadPinch = UIPinchGestureRecognizer(target: context.coordinator,
+                                                     action: #selector(Coordinator.zoomFromTrackpad(_:)))
+        trackpadPinch.delegate = context.coordinator
+        trackpadPinch.cancelsTouchesInView = false
+        web.addGestureRecognizer(trackpadPinch)
         context.coordinator.load(web)
         return web
     }
@@ -42,12 +47,31 @@ struct MovingMap: UIViewRepresentable {
 
     // The bundled map uses the same renderer as the Windows panel. The paired
     // connection and its credentials stay in Bridge, outside the web view.
-    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         private var current: MovingMap?
         private var ready = false
         private var sentPlan: Plan?
         private var airportID: String?
         private var trafficTime: String?
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
+            // Trackpad pinches have no touch points. The canvas handles touchscreen pinches.
+            event.type == .transform
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        @objc func zoomFromTrackpad(_ pinch: UIPinchGestureRecognizer) {
+            guard pinch.state == .began || pinch.state == .changed else { return }
+            let amount = pinch.scale
+            pinch.scale = 1
+            guard ready, amount.isFinite, amount > 0, amount != 1, let web = pinch.view as? WKWebView else { return }
+            web.callAsyncJavaScript("zoom(amount)", arguments: ["amount": Double(amount)], in: nil, in: .page,
+                                    completionHandler: nil)
+        }
 
         func load(_ web: WKWebView) {
             ready = false
