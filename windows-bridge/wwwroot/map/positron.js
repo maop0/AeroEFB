@@ -48,18 +48,69 @@ function airportStyle(style) {
 
 function createBasemap(redraw) {
   const container = document.querySelector("#basemap"), credits = document.querySelector("#credits");
+  const logo = document.querySelector("#mapbox-logo"), status = document.querySelector("#satellite-status");
+  const satellite = "mapbox-satellite";
+  const osmCredits = '<a href="https://openfreemap.org/">OpenFreeMap</a> · '+
+    '<a href="https://openmaptiles.org/">© OpenMapTiles</a> · ';
+  const satelliteCredits = '<a href="https://www.mapbox.com/about/maps/">© Mapbox</a> · '+
+    '<a href="https://www.maxar.com/">© Maxar</a> · '+
+    '<a href="https://www.mapbox.com/contribute/">改善地图</a> · ';
+  const osmCopyright = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
   credits.textContent = "离线底图 · Natural Earth";
-  let map, visible = false, previous;
-  function display(loaded) {
-    if (visible===loaded) return;
-    visible = loaded;
-    container.classList.toggle("visible",loaded);
-    if (loaded) {
-      credits.innerHTML = '<a href="https://openfreemap.org/">OpenFreeMap</a> · '+
-        '<a href="https://openmaptiles.org/">© OpenMapTiles</a> · '+
-        '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
+  let map, styleReady = false, previous;
+  let vectorLoaded = false, satelliteLoaded = false, token = null;
+  const airportOpacity = new Map();
+  function display() {
+    container.classList.toggle("visible",vectorLoaded || satelliteLoaded);
+    if (logo) logo.hidden = !satelliteLoaded;
+    if (vectorLoaded || satelliteLoaded) {
+      credits.innerHTML = (satelliteLoaded?satelliteCredits:"")+(vectorLoaded?osmCredits:"")+osmCopyright;
     } else credits.textContent = "离线底图 · Natural Earth";
     redraw();
+  }
+  function satelliteStatus(message) {
+    if (!status) return;
+    status.textContent = message;
+    status.hidden = !message;
+  }
+  function showImagery(loaded) {
+    if (satelliteLoaded===loaded) return;
+    satelliteLoaded = loaded;
+    if (!loaded) {
+      for (const [id,{property,value}] of airportOpacity) {
+        if (map.getLayer(id)) map.setPaintProperty(id,property,value);
+      }
+      airportOpacity.clear();
+    } else {
+      // Keep the airport geometry legible while allowing the imagery to show through.
+      for (const layer of map.getStyle().layers) {
+        if (layer["source-layer"]!=="aeroway" && layer["source-layer"]!=="building") continue;
+        const property = layer.type+"-opacity";
+        const value = map.getPaintProperty(layer.id,property);
+        airportOpacity.set(layer.id,{property,value});
+        map.setPaintProperty(layer.id,property,layer.type==="fill"?.28:.62);
+      }
+    }
+    display();
+  }
+  function removeImagery() {
+    if (!map?.getSource(satellite)) return;
+    map.removeLayer(satellite);
+    map.removeSource(satellite);
+    showImagery(false);
+  }
+  function installImagery() {
+    if (token===null) return;
+    if (!/^pk\.[\w-]+\.[\w-]+$/.test(token)) return satelliteStatus("卫星图缺少有效的 Mapbox 公开令牌");
+    if (!map || !navigator.onLine) return satelliteStatus("卫星图不可用");
+    if (!styleReady || map.getSource(satellite)) return;
+    satelliteStatus("正在加载卫星图…");
+    // Static Tiles supports Mapbox demo accounts, including satellite-v9.
+    map.addSource(satellite,{
+      type:"raster",tileSize:512,maxzoom:22,
+      tiles:[`https://api.mapbox.com/styles/v1/mapbox/satellite-v9/tiles/512/{z}/{x}/{y}{ratio}?access_token=${encodeURIComponent(token)}`]
+    });
+    map.addLayer({id:satellite,type:"raster",source:satellite},map.getLayer("osm-apron")?"osm-apron":undefined);
   }
   try {
     map = new maplibregl.Map({
@@ -71,49 +122,113 @@ function createBasemap(redraw) {
     let pending;
     function updateReferences() {
       pending=undefined;
-      if (!visible || !map.getSource("openmaptiles")) return;
+      if (!vectorLoaded || !map.getSource("openmaptiles")) {
+        if (osmLabels) {
+          osmLabels=undefined;
+          redraw();
+        }
+        return;
+      }
       const features=map.getZoom()>=11 ? map.querySourceFeatures("openmaptiles",{
         sourceLayer:"aeroway",filter:["has","ref"]
       }) : [];
       osmLabels=airportReferences(features);
       redraw();
     }
+    map.on("style.load",()=>{
+      styleReady=true;
+      installImagery();
+    });
     map.on("sourcedata",e=>{
-      if (e.sourceId!=="openmaptiles" || e.tile?.state!=="loaded") return;
-      display(true);
-      pending??=requestAnimationFrame(updateReferences);
+      if (e.tile?.state!=="loaded") return;
+      if (e.sourceId===satellite && map.getSource(satellite)) {
+        satelliteStatus("");
+        showImagery(true);
+      }
+      if (e.sourceId==="openmaptiles") {
+        if (!vectorLoaded) {
+          vectorLoaded=true;
+          display();
+        }
+        pending??=requestAnimationFrame(updateReferences);
+      }
     });
     map.on("idle",updateReferences);
-    map.on("webglcontextlost",()=>display(false));
+    function hideBasemap() {
+      vectorLoaded=false;
+      osmLabels=undefined;
+      showImagery(false);
+      display();
+    }
+    map.on("webglcontextlost",hideBasemap);
     map.on("webglcontextrestored",()=>{previous=undefined;redraw();});
     map.on("error",e=>{
+      if (e.sourceId===satellite) {
+        const code = e.error?.status;
+        if ([401,403,429].includes(code)) {
+          removeImagery();
+          satelliteStatus(code===429?"Mapbox 请求超出限额":"Mapbox 卫星图访问受限");
+        } else if (!satelliteLoaded) satelliteStatus("卫星图暂不可用");
+        return;
+      }
       // A failed glyph should not disable the ground map. If the vector
       // source itself fails, keep local overlays usable until a tile arrives.
-      if (e.sourceId==="openmaptiles" && !e.tile) display(false);
+      if (e.sourceId==="openmaptiles" && !e.tile) {
+        vectorLoaded=false;
+        osmLabels=undefined;
+        display();
+      }
       console.warn("OpenFreeMap",e.error);
     });
-    const load = () => map.setStyle("https://tiles.openfreemap.org/styles/positron",
-      {diff:false,transformStyle:(_,style)=>airportStyle(style)});
+    const load = async () => {
+      try {
+        const response=await fetch("https://tiles.openfreemap.org/styles/positron");
+        if (!response.ok) throw new Error(`Positron HTTP ${response.status}`);
+        const style=airportStyle(await response.json());
+        styleReady=false;
+        hideBasemap();
+        map.setStyle(style,{diff:false});
+      } catch (error) {
+        console.warn("OpenFreeMap",error);
+      }
+    };
     load();
-    window.addEventListener("offline",()=>display(false));
-    window.addEventListener("online",load);
+    window.addEventListener("offline",()=>{
+      removeImagery();
+      hideBasemap();
+      if (token!==null) satelliteStatus("离线 · 卫星图不可用");
+    });
+    window.addEventListener("online",()=>{
+      installImagery();
+      load();
+    });
   } catch (error) {
     console.warn("OpenFreeMap",error);
-    return ()=>false;
+    map=undefined;
   }
-  return (lon,y,scale,bearing,w,h)=>{
-    if (previous?.w!==w || previous?.h!==h) map.resize();
-    if (previous?.lon!==lon || previous.y!==y || previous.scale!==scale || previous.bearing!==bearing) {
-      const lat = Math.atan(Math.sinh(y*Math.PI/180))*180/Math.PI;
-      map.jumpTo({center:[lon,lat],zoom:Math.log2(scale*360/512),bearing});
+  return {
+    setSatellite(value) {
+      if (value===token) return;
+      token=value;
+      satelliteStatus("");
+      removeImagery();
+      installImagery();
+    },
+    sync(lon,y,scale,bearing,w,h) {
+      if (!map) return false;
+      if (previous?.w!==w || previous?.h!==h) map.resize();
+      if (previous?.lon!==lon || previous.y!==y || previous.scale!==scale || previous.bearing!==bearing) {
+        const lat = Math.atan(Math.sinh(y*Math.PI/180))*180/Math.PI;
+        map.jumpTo({center:[lon,lat],zoom:Math.log2(scale*360/512),bearing});
+      }
+      previous={lon,y,scale,bearing,w,h};
+      if (vectorLoaded && layout && map.getZoom()>=11 && map.getZoom()<14 &&
+          (layout.demo || !layout.stands.length) && !layout.gates) {
+        const url=map.getSource("openmaptiles")?.tiles?.[0];
+        if (url) loadGates(layout,url,redraw);
+      }
+      return vectorLoaded || satelliteLoaded;
     }
-    previous={lon,y,scale,bearing,w,h};
-    if (visible && layout && map.getZoom()>=11 && map.getZoom()<14 &&
-        (layout.demo || !layout.stands.length) && !layout.gates) {
-      const url=map.getSource("openmaptiles")?.tiles?.[0];
-      if (url) loadGates(layout,url,redraw);
-    }
-    return visible;
   };
 }
 

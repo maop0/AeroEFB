@@ -1,4 +1,5 @@
 .local/
+/ipad-client/Mapbox.local.xcconfig
 dist/
 **/node_modules/
 **/bin/

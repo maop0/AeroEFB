@@ -5,12 +5,17 @@ enum Orientation: String, CaseIterable {
     case north = "北向上", track = "航迹向上", heading = "机头向上"
 }
 
+enum MapBasemap: String {
+    case standard, satellite
+}
+
 struct MovingMap: UIViewRepresentable {
     var frame: Telemetry?
     var plan: Plan?
     var airport: Airport?
     @Binding var following: Bool
     var orientation: Orientation
+    var basemap: MapBasemap
     var fitRequest: Int
     var showTrail: Bool
     var traffic: Traffic?
@@ -56,6 +61,7 @@ struct MovingMap: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         private var current: MovingMap?
         private var ready = false
+        private var sentBasemap: MapBasemap?
         private var sentPlan: Plan?
         private var airportID: String?
         private var trafficTime: String?
@@ -90,6 +96,7 @@ struct MovingMap: UIViewRepresentable {
 
         func load(_ web: WKWebView) {
             ready = false
+            sentBasemap = nil
             sentPlan = nil
             airportID = nil
             trafficTime = nil
@@ -148,11 +155,19 @@ struct MovingMap: UIViewRepresentable {
                     "fit": view.fitRequest, "nearby": view.nearbyRequest,
                     "showTrail": view.showTrail, "showTraffic": view.showTraffic
                 ]
+                if sentBasemap != view.basemap {
+                    if view.basemap == .satellite {
+                        state["satellite"] = Bundle.main.object(forInfoDictionaryKey: "MapboxPublicToken") as? String ?? ""
+                    } else {
+                        state["satellite"] = NSNull()
+                    }
+                }
                 // Omit unchanged, potentially large arrays on telemetry updates.
                 if sentPlan != view.plan { state["plan"] = try json(view.plan) }
                 if airportID != airport { state["airport"] = try json(view.airport) }
                 if trafficTime != view.traffic?.timestamp { state["traffic"] = try json(view.traffic) }
                 sentPlan = view.plan
+                sentBasemap = view.basemap
                 airportID = airport
                 trafficTime = view.traffic?.timestamp
                 web.callAsyncJavaScript("updateMap(state)", arguments: ["state": state], in: nil, in: .page) { result in

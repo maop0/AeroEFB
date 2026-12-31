@@ -48,11 +48,13 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 
 ### 地图与机场
 
-网页和 iPad 使用 [OpenFreeMap Positron](https://openfreemap.org/quick_start/)。拖动或放大到任意机场即可看到 OpenStreetMap 的地面要素。深蓝灰色为跑道，浅蓝灰色为滑行道，黄色细线为滑行道中心线。继续放大可查看停机坪、航站楼等建筑轮廓，以及有数据的滑行道和登机口编号。
+网页和 iPad 默认使用 [OpenFreeMap Positron](https://openfreemap.org/quick_start/)。拖动或放大到任意机场即可看到 OpenStreetMap 的地面要素。深蓝灰色为跑道，浅蓝灰色为滑行道，黄色细线为滑行道中心线。继续放大可查看停机坪、航站楼等建筑轮廓，以及有数据的滑行道和登机口编号。
 
 「机场图」按 ICAO 定位到 Bridge 提供的机场。真实模式保留模拟器的跑道端标识、选定跑道高亮、滑行道中心线和机位。OSM 数据与模拟器地景可能存在偏差，线宽为显示样式。演示模式联网时隐藏虚构的地面布局，避免与实际建筑和跑道重叠。
 
 两端直接向 `tiles.openfreemap.org` 请求样式、字体和当前视野的瓦片。请求会反映浏览区域，配对码和遥测不发送给地图服务。首次加载失败、离线或 WebGL 不可用时，回退到随应用保存的低分辨率海岸线，仍可查看本地航路、飞机和 Bridge 机场图。仅供模拟飞行。
+
+iPad 的「切换底图」菜单可选「标准地图」或「卫星地图」。卫星模式向 [Mapbox Static Tiles API](https://docs.mapbox.com/api/maps/static-tiles/) 请求当前视野的影像，并叠加相同的机场布局、标注和飞行数据。切换保留当前视野，瓦片不可用时会显示状态并使用可用的标准底图或离线底图。
 
 ### 附近飞机与 VATSIM
 
@@ -140,6 +142,8 @@ dotnet publish windows-bridge -c Release --self-contained false -o dist/Windows
 xcodebuild -project ipad-client/AeroEFB.xcodeproj -scheme AeroEFB -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
+构建 iPad 卫星地图时，在本机 `ipad-client/Mapbox.local.xcconfig` 中填写 `MAPBOX_PUBLIC_TOKEN = pk.…`。Xcode 会将公开令牌写入应用。该配置文件由 Git 忽略。
+
 联调时先使用演示模式检查配对、重连和航图，再切换真实模式。检查退出模拟器后仪表清空、接收恢复后数据更新、VHHH/RJAA 机场几何与地景对应、A330 修改航路前后 PLN 与驾驶舱差异。仅凭样例测试无法验证 SDK 二进制兼容性、Bonjour 实际发现或 iPad 手写体验。
 
 ## 接口与数据出处
@@ -147,5 +151,7 @@ xcodebuild -project ipad-client/AeroEFB.xcodeproj -scheme AeroEFB -destination '
 [协议及失效处理](docs/protocol.md) · [微软 SimConnect 数据订阅](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_requestdataonsimobject/) · [活动航路路径](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/general/simconnect_requestsystemstate/) · [机场设施定义](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/facilities/simconnect_addtofacilitydefinition/) · [SimBrief OFP](https://developers.navigraph.com/docs/simbrief/fetching-ofp-data) · [Apple 本地网络](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
 在线地图由 [OpenFreeMap](https://openfreemap.org/) 提供，使用 [© OpenMapTiles](https://openmaptiles.org/docs/schema/) 的 `aeroway` 和 `building` 图层，数据来自 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。网页和 iPad 共用 `windows-bridge/wwwroot/map`，其中 `vendor` 目录包含 npm 包 `maplibre-gl@5.24.2` 的 `dist/maplibre-gl.js` 和[许可证](windows-bridge/wwwroot/map/vendor/LICENSE.txt)。
+
+iPad 的卫星影像来自 Mapbox Satellite，地图内显示 Mapbox 标志与数据署名。标志取自 Mapbox GL JS 官方样式。 [Mapbox 署名指南](https://docs.mapbox.com/help/dive-deeper/attribution/)
 
 离线底图 `land.json` 来自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按多边形环提取并保留四位小数，遵循其[公共领域条款](https://www.naturalearthdata.com/about/terms-of-use/)。

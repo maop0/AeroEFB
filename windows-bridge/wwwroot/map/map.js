@@ -332,7 +332,7 @@ function draw() {
   if (mode==="fit") fit();
   if (mode==="follow" && plane) focus = xy(plane.position);
   focus[1]=Math.min(180,Math.max(-180,focus[1]));
-  const online=basemap(...focus,scale,bearing,w,h);
+  const online=basemap.sync(...focus,scale,bearing,w,h);
   const distance=$("#distance");
   if (distance) {
     const metres=111195/Math.cosh(focus[1]*rad)/scale;

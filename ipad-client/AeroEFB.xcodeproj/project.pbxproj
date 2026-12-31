@@ -28,12 +28,13 @@
         AE0000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
         AE0000000000000000000206 /* map */ = {isa = PBXFileReference; lastKnownFileType = folder; name = map; path = "../windows-bridge/wwwroot/map"; sourceTree = SOURCE_ROOT; };
         AE0000000000000000000207 /* land.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = land.json; path = "../windows-bridge/wwwroot/land.json"; sourceTree = SOURCE_ROOT; };
+        AE0000000000000000000208 /* Mapbox.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Mapbox.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
         AE0000000000000000000005 = {
             isa = PBXGroup;
-            children = (AE0000000000000000000006, AE0000000000000000000206, AE0000000000000000000207, AE0000000000000000000004, AE0000000000000000000007,);
+            children = (AE0000000000000000000006, AE0000000000000000000206, AE0000000000000000000207, AE0000000000000000000004, AE0000000000000000000208, AE0000000000000000000007,);
             sourceTree = "<group>";
         };
         AE0000000000000000000006 /* AeroEFB */ = {
@@ -123,6 +124,7 @@
         };
         AE0000000000000000000030 /* Debug */ = {
             isa = XCBuildConfiguration;
+            baseConfigurationReference = AE0000000000000000000208 /* Mapbox.xcconfig */;
             buildSettings = {
                 CODE_SIGN_STYLE = Automatic;
                 CURRENT_PROJECT_VERSION = 1;
@@ -152,6 +154,7 @@
         };
         AE0000000000000000000031 /* Release */ = {
             isa = XCBuildConfiguration;
+            baseConfigurationReference = AE0000000000000000000208 /* Mapbox.xcconfig */;
             buildSettings = {
                 CODE_SIGN_STYLE = Automatic;
                 CURRENT_PROJECT_VERSION = 1;

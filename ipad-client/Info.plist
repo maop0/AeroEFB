@@ -10,6 +10,7 @@
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
+    <key>MapboxPublicToken</key><string>$(MAPBOX_PUBLIC_TOKEN)</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>发现并连接你电脑上的 AeroEFB Bridge，接收模拟飞行数据和机场布局。</string>
     <key>NSBonjourServices</key><array><string>_aeroefb._tcp</string></array>

@@ -9,6 +9,7 @@ function zoomFromTrackpad(amount) {
 
 function updateMap(state) {
   plane=state.frame;
+  if ("satellite" in state) basemap.setSatellite(state.satellite);
   if ("plan" in state) {
     setPlan(state.plan);
     if (!state.following && !layout) mode="fit";

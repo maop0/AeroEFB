@@ -28,6 +28,7 @@ struct FlightDeck: View {
     @State private var panel = Panel.map
     @State private var following = false
     @State private var orientation = Orientation.north
+    @AppStorage("mapBasemap") private var basemap = MapBasemap.standard
     @State private var trail = true
     @State private var showTraffic = true
     @State private var nearby = 0
@@ -124,7 +125,7 @@ struct FlightDeck: View {
 
     private var map: some View {
         MovingMap(frame: plane, plan: route, airport: bridge.airport, following: $following,
-                  orientation: orientation, fitRequest: fit, showTrail: trail,
+                  orientation: orientation, basemap: basemap, fitRequest: fit, showTrail: trail,
                   traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby)
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -161,6 +162,14 @@ struct FlightDeck: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 VStack(spacing: 12) {
+                    Menu {
+                        Picker("底图", selection: $basemap) {
+                            Text("标准地图").tag(MapBasemap.standard)
+                            Text("卫星地图").tag(MapBasemap.satellite)
+                        }
+                    } label: { Image(systemName: "square.3.layers.3d") }
+                        .accessibilityLabel("切换底图")
+                        .accessibilityValue(basemap == .satellite ? "卫星地图" : "标准地图")
                     Menu {
                         ForEach(Orientation.allCases, id: \.self) { mode in
                             Button(mode.rawValue) { orientation = mode; following = true }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; worker-src blob:; img-src data: blob: https://tiles.openfreemap.org; connect-src https://tiles.openfreemap.org">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; worker-src blob:; img-src 'self' file: data: blob: https://tiles.openfreemap.org https://api.mapbox.com; connect-src https://tiles.openfreemap.org https://api.mapbox.com">
   <title>AeroEFB</title>
   <link rel="stylesheet" href="map.css">
   <script defer src="vendor/maplibre-gl.js"></script>
@@ -16,6 +16,8 @@
   <div id="basemap" aria-hidden="true"></div>
   <canvas id="overlay" aria-label="本机、附近飞机与航路"></canvas>
   <div id="credits"></div>
+  <a id="mapbox-logo" href="https://www.mapbox.com/" hidden><img src="vendor/mapbox-logo.svg" alt="Mapbox"></a>
+  <div id="satellite-status" role="status" hidden></div>
   <div id="distance"></div>
   <button id="target" hidden></button>
 </body>
