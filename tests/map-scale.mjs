@@ -138,7 +138,12 @@ for (const online of [true,false]) {
 for (const [icao,ref,lon,lat] of [
   ["EGLL","591",-.470410,51.469855],
   ["KJFK","90",-73.784816,40.636853],
-  ["VHHH","N64",113.924674,22.314866],
+  ["VHHH","N64",113.924568,22.314665],
+  // Reversed lines near a terminal and at a remote stand.
+  ["VHHH","N68",113.923218,22.314991],
+  ["VHHH","N70",113.922962,22.314909],
+  ["VHHH","S31",113.929533,22.313524],
+  ["VHHH","W124",113.923400,22.312056],
   ["YSSY","99A",151.191050,-33.934763],
   ["FAOR","P1",28.228801,-26.138875],
   ["SBGR","601",-46.472797,-23.427519]
@@ -150,13 +155,13 @@ for (const [icao,ref,lon,lat] of [
       {geometry:{coordinates:[sample.lon,sample.lat]},properties:{kind:"stand",name:"FAKE GATE"}}
     ]});
     focus=xy(sample);
-    scale=2**17*512/360;
+    scale=260000;
     if (![...airportStandsInView()].some(([name,lon,lat])=>name===sample.ref && lon===sample.lon && lat===sample.lat)) {
       throw new Error("Missing mapped stand: "+sample.icao+" "+sample.ref);
     }
     drawAirportLabels(false);
   `);
-  assert.ok(signs.some(s=>s.text===ref),icao+" stand shows without online tiles");
+  assert.ok(signs.some(s=>s.text===ref),icao+" "+ref+" stand shows without online tiles");
   assert.ok(!signs.some(s=>s.text==="FAKE GATE"),icao+" scenery names are never used as stand refs");
 }
 
