@@ -48,9 +48,11 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 
 ### 地图与机场
 
-网页和 iPad 默认使用 [OpenFreeMap Positron](https://openfreemap.org/quick_start/)。拖动或放大到任意机场即可看到 OpenStreetMap 的地面要素。深蓝灰色为跑道，浅蓝灰色为滑行道，黄色细线为滑行道中心线。继续放大可查看停机坪、航站楼等建筑轮廓，以及有数据的滑行道和停机位编号。重庆江北（ZUCK）T3A 的 301–362 主机位可在未连接 Bridge 时查看。编号对照 APC 2 航图，位置取自 [OpenStreetMap 停机位引导线](https://www.openstreetmap.org/copyright)。
+网页和 iPad 默认使用 [OpenFreeMap Positron](https://openfreemap.org/quick_start/)。拖动或放大到任意机场即可看到 OpenStreetMap 的地面要素。深蓝灰色为跑道，浅蓝灰色为滑行道，黄色细线为滑行道中心线。继续放大可查看停机坪、航站楼等建筑轮廓，以及有数据的滑行道和停机位编号。
 
-「机场图」按 ICAO 定位到 Bridge 提供的机场。真实模式显示模拟器的跑道端标识、选定跑道高亮、滑行道中心线和机位。ZUCK T3A 优先显示随应用提供的机位编号。OSM 数据与模拟器地景可能存在偏差，线宽为显示样式。演示模式联网时隐藏虚构的地面布局，避免与实际建筑和跑道重叠。
+停机位图层随网页和 iPad 应用提供，覆盖全球已收录的 53,673 条 [OpenStreetMap 停机位](https://wiki.openstreetmap.org/wiki/Tag:aeroway%3Dparking_position)（2026-12-31 数据）。它只使用带 `ref` 的 `aeroway=parking_position` 记录，缺少编号或仅有占位符的机位留空。无网络或未连接 Bridge 时仍可显示已收录编号。重庆江北（ZUCK）T3A 的 301–362 主机位由 APC 2 航图和 OpenStreetMap 停机位引导线补充。
+
+「机场图」按 ICAO 定位到 Bridge 提供的机场。真实模式显示模拟器的跑道端标识、选定跑道高亮、滑行道中心线和机位位置。机位编号由随应用提供的机位图层绘制。OSM 数据与模拟器地景可能存在偏差，线宽为显示样式。演示模式联网时隐藏虚构的地面布局，避免与实际建筑和跑道重叠。
 
 两端直接向 `tiles.openfreemap.org` 请求样式、字体和当前视野的瓦片。请求会反映浏览区域，配对码和遥测不发送给地图服务。首次加载失败、离线或 WebGL 不可用时，回退到随应用保存的低分辨率海岸线，仍可查看本地航路、飞机和 Bridge 机场图。仅供模拟飞行。
 
@@ -123,6 +125,14 @@ LOC 和 G/S 独立显示模拟器 AP 的预位、截获或未知。Bridge 校验
 - 机场页可选择起降机场或输入 ICAO，真实模式按需读取 SimConnect 设施和频率。演示模式提供 VHHH 和 RJAA。点「全航路」退出机场图。
 - 航图库可填写机场、选择 SID、STAR、ILS、TAXI 等类别，导入自己有权使用的未加密 PDF。支持搜索、收藏、标签、宽屏分屏、缩放和 Pencil 手写。PDF 与每页笔迹分开保存在应用的 Documents/Charts 目录，不会在无地理参考的航图上叠加飞机。
 - 当前是控制台 Bridge 和本机网页。WPF 托盘、二维码配对、独立机型 FMS 适配、精确滑行引导、地理配准、在线航图库、全球 VATSIM 网络视图、天气预报和飞行记录属于后续开发范围。
+
+更新内置机位数据时，从允许提取数据的 Overpass 实例取得以下查询的完整 JSON。运行 `node tools/build-airport-stands.mjs stands.json` 生成图层；分区提取时可一次传入多个文件。OpenStreetMap 数据遵循 [ODbL 1.0](https://www.openstreetmap.org/copyright)。
+
+```overpass
+[out:json][timeout:45];
+nwr["aeroway"="parking_position"]["ref"];
+out geom;
+```
 
 ## 构建和验证
 

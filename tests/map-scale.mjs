@@ -14,7 +14,7 @@ const page = createContext({
   URLSearchParams, location:{search:""}, fetch:()=>new Promise(()=>{}), setInterval(){}
 });
 const run = code => runInContext(code,page);
-for (const script of ["map/zuck-stands","map/positron","map/map","panel"]) {
+for (const script of ["map/airport-stands","map/zuck-stands","map/positron","map/map","panel"]) {
   run(readFileSync(new URL("../windows-bridge/wwwroot/"+script+".js",import.meta.url),"utf8"));
 }
 run(`
@@ -95,9 +95,9 @@ run(`
     way("25R/07L",[.024,.008],[0,0]),
     way("07L/25R",[-.024,-.008],[.002,.001]),
     way("D7",[-.012,.02],[.012,.02],"taxiway"),
-    {properties:{class:"gate",ref:"E01"},geometry:{type:"Point",coordinates:[.03,0]}},
-    {properties:{class:"parking_position",ref:"217"},geometry:{type:"Point",coordinates:[0,-.02]}}
+    {properties:{class:"gate",ref:"E01"},geometry:{type:"Point",coordinates:[.03,0]}}
   ]);
+  airportStandCoordinates["0,-1"]=[["217",0,-.02]];
   focus=[0,0];scale=2**11*512/360;
   drawAirportLabels(true);
 `);
@@ -116,9 +116,8 @@ run(`
   layout.lines=[{name:"C3",points:[[-.001,.02],[.001,.02]]}];
   scale*=2;drawAirportLabels(true);
 `);
-assert.deepEqual(signs.map(s=>s.text).sort(),["07L","25R","A12","C3"]);
-console.log("Runway ends, rotation, overview signs and simulator precedence passed");
-assert.deepEqual(Array.from(run("osmLabels.stands.map(s=>s.name)")),["217"]);
+assert.deepEqual(signs.map(s=>s.text).sort(),["07L","217","25R","C3"]);
+console.log("Runway ends, rotation and stand label sources passed");
 assert.deepEqual(Array.from(run("zuckStands.map(s=>s.name)")),
   Array.from({length:62},(_,i)=>String(301+i)));
 
@@ -135,16 +134,40 @@ for (const online of [true,false]) {
   close(first.x,450);close(first.y,300.5);
   assert.ok(!signs.some(s=>s.text==="E01"));
 }
+// Check known stand refs from several regions, using their mapped coordinates.
+for (const [icao,ref,lon,lat] of [
+  ["EGLL","591",-.470410,51.469855],
+  ["KJFK","90",-73.784816,40.636853],
+  ["VHHH","N64",113.924674,22.314866],
+  ["YSSY","99A",151.191050,-33.934763],
+  ["FAOR","P1",28.228801,-26.138875],
+  ["SBGR","601",-46.472797,-23.427519]
+]) {
+  page.sample={icao,ref,lon,lat};
+  signs.length=0;
+  run(`
+    setLayout({icao:sample.icao,source:"MSFS",center:sample,features:[
+      {geometry:{coordinates:[sample.lon,sample.lat]},properties:{kind:"stand",name:"FAKE GATE"}}
+    ]});
+    focus=xy(sample);
+    scale=2**17*512/360;
+    if (![...airportStandsInView()].some(([name,lon,lat])=>name===sample.ref && lon===sample.lon && lat===sample.lat)) {
+      throw new Error("Missing mapped stand: "+sample.icao+" "+sample.ref);
+    }
+    drawAirportLabels(false);
+  `);
+  assert.ok(signs.some(s=>s.text===ref),icao+" stand shows without online tiles");
+  assert.ok(!signs.some(s=>s.text==="FAKE GATE"),icao+" scenery names are never used as stand refs");
+}
+
+signs.length=0;
 run(`
-  const [firstName,firstLon,firstLat]=zuckStandCoordinates[0];
-  const zuck={icao:"ZUCK",source:"MSFS",center:{lat:firstLat,lon:firstLon},features:[
-    {geometry:{coordinates:[firstLon,firstLat]},properties:{kind:"stand",name:"E01"}},
-    {geometry:{coordinates:[firstLon-.02,firstLat]},properties:{kind:"stand",name:"901"}}
-  ]};
-  setLayout(zuck);
+  airportStandCoordinates["-180,0"]=[["DATELINE",-179.99,0]];
+  focus=[179.99,0];bearing=90;scale=2**12*512/360;
+  drawAirportLabels(false);
 `);
-assert.deepEqual(Array.from(run("layout.stands.map(s=>s.name)")),["901"]);
-console.log("T3A chart stands display without Bridge and take precedence over scenery labels");
+assert.ok(signs.some(s=>s.text==="DATELINE"),"Stand lookup wraps across the date line");
+console.log("Worldwide and ZUCK chart stands display without online tiles or scenery names");
 
 
 // VHHH has gate points and footways with the same ref (for example, 68).

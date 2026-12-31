@@ -218,8 +218,7 @@ function createBasemap(redraw) {
       if (!map) return false;
       if (previous?.w!==w || previous?.h!==h) map.resize();
       if (previous?.lon!==lon || previous.y!==y || previous.scale!==scale || previous.bearing!==bearing) {
-        const lat = Math.atan(Math.sinh(y*Math.PI/180))*180/Math.PI;
-        map.jumpTo({center:[lon,lat],zoom:Math.log2(scale*360/512),bearing});
+        map.jumpTo({center:[lon,unmerc(y)],zoom:Math.log2(scale*360/512),bearing});
       }
       previous={lon,y,scale,bearing,w,h};
       return vectorLoaded || satelliteLoaded;
@@ -229,13 +228,12 @@ function createBasemap(redraw) {
 
 let osmLabels;
 function airportReferences(features) {
-  const runways=[], lines=[], stands=[];
+  const runways=[], lines=[];
   const project=([lon,lat])=>[lon,merc(lat)];
   for (const feature of features) {
     const {class:kind,ref}=feature.properties;
     if (!ref) continue;
     const {type,coordinates}=feature.geometry;
-    if (kind==="parking_position" && type==="Point") stands.push({name:ref,point:project(coordinates)});
     if (kind!=="taxiway" && kind!=="runway") continue;
     for (const path of type==="LineString"?[coordinates]:type==="MultiLineString"?coordinates:[]) {
       const points=path.map(project);
@@ -263,5 +261,5 @@ function airportReferences(features) {
       }
     }
   }
-  return {runways,lines,stands};
+  return {runways,lines};
 }
