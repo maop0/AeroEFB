@@ -14,7 +14,7 @@ const page = createContext({
   URLSearchParams, location:{search:""}, fetch:()=>new Promise(()=>{}), setInterval(){}
 });
 const run = code => runInContext(code,page);
-for (const script of ["map/positron","map/map","panel"]) {
+for (const script of ["map/zuck-stands","map/positron","map/map","panel"]) {
   run(readFileSync(new URL("../windows-bridge/wwwroot/"+script+".js",import.meta.url),"utf8"));
 }
 run(`
@@ -94,10 +94,11 @@ run(`
   osmLabels=airportReferences([
     way("25R/07L",[.024,.008],[0,0]),
     way("07L/25R",[-.024,-.008],[.002,.001]),
-    way("D7",[-.012,.02],[.012,.02],"taxiway")
+    way("D7",[-.012,.02],[.012,.02],"taxiway"),
+    {properties:{class:"gate",ref:"E01"},geometry:{type:"Point",coordinates:[.03,0]}},
+    {properties:{class:"parking_position",ref:"217"},geometry:{type:"Point",coordinates:[0,-.02]}}
   ]);
   focus=[0,0];scale=2**11*512/360;
-  layout.gates=[{name:"217",point:[0,-.02]}];
   drawAirportLabels(true);
 `);
 assert.deepEqual(signs.map(s=>s.text).sort(),["07L","217","25R","D7"]);
@@ -117,6 +118,34 @@ run(`
 `);
 assert.deepEqual(signs.map(s=>s.text).sort(),["07L","25R","A12","C3"]);
 console.log("Runway ends, rotation, overview signs and simulator precedence passed");
+assert.deepEqual(Array.from(run("osmLabels.stands.map(s=>s.name)")),["217"]);
+assert.deepEqual(Array.from(run("zuckStands.map(s=>s.name)")),
+  Array.from({length:62},(_,i)=>String(301+i)));
+
+run(`
+  layout=undefined;
+  bearing=0;scale=2**15*512/360;
+  focus=zuckStands[0].point;
+`);
+for (const online of [true,false]) {
+  signs.length=0;
+  run("drawAirportLabels("+online+")");
+  const first=signs.find(s=>s.text==="301");
+  assert.ok(first,"The chart stand is visible without Bridge");
+  close(first.x,450);close(first.y,300.5);
+  assert.ok(!signs.some(s=>s.text==="E01"));
+}
+run(`
+  const [firstName,firstLon,firstLat]=zuckStandCoordinates[0];
+  const zuck={icao:"ZUCK",source:"MSFS",center:{lat:firstLat,lon:firstLon},features:[
+    {geometry:{coordinates:[firstLon,firstLat]},properties:{kind:"stand",name:"E01"}},
+    {geometry:{coordinates:[firstLon-.02,firstLat]},properties:{kind:"stand",name:"901"}}
+  ]};
+  setLayout(zuck);
+`);
+assert.deepEqual(Array.from(run("layout.stands.map(s=>s.name)")),["901"]);
+console.log("T3A chart stands display without Bridge and take precedence over scenery labels");
+
 
 // VHHH has gate points and footways with the same ref (for example, 68).
 // Positron's ref-length filter alone treats both footways and roads as shields.

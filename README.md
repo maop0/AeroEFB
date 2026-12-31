@@ -48,9 +48,9 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 
 ### 地图与机场
 
-网页和 iPad 默认使用 [OpenFreeMap Positron](https://openfreemap.org/quick_start/)。拖动或放大到任意机场即可看到 OpenStreetMap 的地面要素。深蓝灰色为跑道，浅蓝灰色为滑行道，黄色细线为滑行道中心线。继续放大可查看停机坪、航站楼等建筑轮廓，以及有数据的滑行道和登机口编号。
+网页和 iPad 默认使用 [OpenFreeMap Positron](https://openfreemap.org/quick_start/)。拖动或放大到任意机场即可看到 OpenStreetMap 的地面要素。深蓝灰色为跑道，浅蓝灰色为滑行道，黄色细线为滑行道中心线。继续放大可查看停机坪、航站楼等建筑轮廓，以及有数据的滑行道和停机位编号。重庆江北（ZUCK）T3A 的 301–362 主机位可在未连接 Bridge 时查看。编号对照 APC 2 航图，位置取自 [OpenStreetMap 停机位引导线](https://www.openstreetmap.org/copyright)。
 
-「机场图」按 ICAO 定位到 Bridge 提供的机场。真实模式保留模拟器的跑道端标识、选定跑道高亮、滑行道中心线和机位。OSM 数据与模拟器地景可能存在偏差，线宽为显示样式。演示模式联网时隐藏虚构的地面布局，避免与实际建筑和跑道重叠。
+「机场图」按 ICAO 定位到 Bridge 提供的机场。真实模式显示模拟器的跑道端标识、选定跑道高亮、滑行道中心线和机位。ZUCK T3A 优先显示随应用提供的机位编号。OSM 数据与模拟器地景可能存在偏差，线宽为显示样式。演示模式联网时隐藏虚构的地面布局，避免与实际建筑和跑道重叠。
 
 两端直接向 `tiles.openfreemap.org` 请求样式、字体和当前视野的瓦片。请求会反映浏览区域，配对码和遥测不发送给地图服务。首次加载失败、离线或 WebGL 不可用时，回退到随应用保存的低分辨率海岸线，仍可查看本地航路、飞机和 Bridge 机场图。仅供模拟飞行。
 

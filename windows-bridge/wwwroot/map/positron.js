@@ -24,8 +24,7 @@ function airportStyle(style) {
       {"line-color":"#fff","line-width":width(.85,2),"line-dasharray":[6,5]})
   ];
   const layers = style.layers.filter(l=>l["source-layer"]!=="aeroway").map(layer=>{
-    // Positron treats numbered jet bridges as road shields. The gate
-    // overlay already draws their refs from the corresponding aeroway points.
+    // Positron can treat numbered jet bridges as road shields.
     if (layer["source-layer"]==="transportation_name" && layer.type==="symbol" && layer.id.includes("shield")) {
       return {...layer,filter:["all",layer.filter??true,["!=",["get","class"],"path"]]};
     }
@@ -56,7 +55,8 @@ function createBasemap(redraw) {
     '<a href="https://www.maxar.com/">© Maxar</a> · '+
     '<a href="https://www.mapbox.com/contribute/">改善地图</a> · ';
   const osmCopyright = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
-  credits.textContent = "离线底图 · Natural Earth";
+  const offlineCredits = "离线底图 · Natural Earth · "+osmCopyright;
+  credits.innerHTML = offlineCredits;
   let map, styleReady = false, previous;
   let vectorLoaded = false, satelliteLoaded = false, token = null;
   const airportOpacity = new Map();
@@ -65,7 +65,7 @@ function createBasemap(redraw) {
     if (logo) logo.hidden = !satelliteLoaded;
     if (vectorLoaded || satelliteLoaded) {
       credits.innerHTML = (satelliteLoaded?satelliteCredits:"")+(vectorLoaded?osmCredits:"")+osmCopyright;
-    } else credits.textContent = "离线底图 · Natural Earth";
+    } else credits.innerHTML = offlineCredits;
     redraw();
   }
   function satelliteStatus(message) {
@@ -222,11 +222,6 @@ function createBasemap(redraw) {
         map.jumpTo({center:[lon,lat],zoom:Math.log2(scale*360/512),bearing});
       }
       previous={lon,y,scale,bearing,w,h};
-      if (vectorLoaded && layout && map.getZoom()>=11 && map.getZoom()<14 &&
-          (layout.demo || !layout.stands.length) && !layout.gates) {
-        const url=map.getSource("openmaptiles")?.tiles?.[0];
-        if (url) loadGates(layout,url,redraw);
-      }
       return vectorLoaded || satelliteLoaded;
     }
   };
@@ -240,7 +235,7 @@ function airportReferences(features) {
     const {class:kind,ref}=feature.properties;
     if (!ref) continue;
     const {type,coordinates}=feature.geometry;
-    if (kind==="gate" && type==="Point") stands.push({name:ref,point:project(coordinates)});
+    if (kind==="parking_position" && type==="Point") stands.push({name:ref,point:project(coordinates)});
     if (kind!=="taxiway" && kind!=="runway") continue;
     for (const path of type==="LineString"?[coordinates]:type==="MultiLineString"?coordinates:[]) {
       const points=path.map(project);
@@ -269,31 +264,4 @@ function airportReferences(features) {
     }
   }
   return {runways,lines,stands};
-}
-
-// Gate points only exist at z14. Keep a bounded patch around the selected
-// airport for overview scales, without increasing the entire basemap's zoom.
-async function loadGates(airport,template,redraw) {
-  const n=2**14, [lon,y]=airport.center;
-  const cx=Math.floor((180+lon)*n/360), cy=Math.floor((180-y)*n/360);
-  const gates=airport.gates=[];
-  const requests=[];
-  for (let x=cx-1;x<=cx+1;x++) for (let t=cy-1;t<=cy+1;t++) {
-    const col=(x+n)%n;
-    const url=template.replace("{z}",14).replace("{x}",col).replace("{y}",t);
-    requests.push(fetch(url).then(async response=>{
-      if (!response.ok || airport!==layout) return;
-      const data=new Uint8Array(await response.arrayBuffer());
-      const layer=new airportTiles.VectorTile(new airportTiles.Pbf(data)).layers.aeroway;
-      const before=gates.length;
-      for (let i=0;i<(layer?.length??0);i++) {
-        const f=layer.feature(i);
-        if (f.properties.class!=="gate" || !f.properties.ref || f.type!==1) continue;
-        const [lon,lat]=f.toGeoJSON(col,t,14).geometry.coordinates;
-        gates.push({name:f.properties.ref,point:[lon,merc(lat)]});
-      }
-      if (gates.length>before && layout===airport) redraw();
-    }));
-  }
-  await Promise.allSettled(requests);
 }

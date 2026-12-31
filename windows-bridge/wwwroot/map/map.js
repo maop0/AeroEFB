@@ -5,6 +5,7 @@ const rad = Math.PI/180;
 const wrap = x => ((x+180)%360+360)%360-180;
 const merc = lat => Math.asinh(Math.tan(rad*Math.min(85,Math.max(-85,lat))))/rad;
 const xy = fix => [fix.lon,merc(fix.lat)];
+const zuckStands = zuckStandCoordinates.map(([name,lon,lat])=>({name,point:[lon,merc(lat)]}));
 let plane, plan, land = [], trail = [], legs = [];
 let focus = [126,32], scale = 1, mode = "fit", drag;
 let layout, showTrail = true, bearing = 0;
@@ -73,7 +74,14 @@ function setLayout(airport,runway) {
     else (p.kind==="runway"?runways:lines).push({...p,points:g.coordinates.map(project)});
   }
   const demo = airport.source==="DEMO";
-  layout = {lines, stands, runways, runway, demo, center:xy(airport.center), metresPerDegree:111195*Math.cos(airport.center.lat*rad)};
+  const metresPerDegree=111195*Math.cos(airport.center.lat*rad);
+  // The scenery may give its parking positions gate-style names around T3A.
+  const visibleStands=airport.icao==="ZUCK" ? stands.filter(({name,point:[x,y]})=>{
+    const gateName=/^[EFGH]\d{1,2}$/.test(name);
+    return !zuckStands.some(stand=>stand.name===name ||
+      (gateName && Math.hypot(x-stand.point[0],y-stand.point[1])*metresPerDegree<60));
+  }) : stands;
+  layout = {lines, stands:visibleStands, runways, runway, demo, metresPerDegree};
   const bounds = [...runways.flatMap(r=>r.points),...stands.map(s=>s.point),xy(airport.center)];
   // The two synthetic runways do not span the real airport footprints.
   if (demo && airport.icao==="VHHH") fit([[113.878,merc(22.291)],[113.947,merc(22.335)]],.015);
@@ -127,7 +135,7 @@ function drawAirportLabels(online) {
   const osm=online ? osmLabels : null;
   const runways=sim?.runways.length ? sim.runways : osm?.runways??[];
   const lines=sim?.lines.length ? sim.lines : osm?.lines??[];
-  const stands=sim?.stands.length ? sim.stands : z<14 && layout?.gates?.length ? layout.gates : osm?.stands??[];
+  const stands=sim?.stands.length ? sim.stands : osm?.stands??[];
   const placed=[], w=width(), h=height();
   ctx.save();
   ctx.textAlign="center";
@@ -162,6 +170,9 @@ function drawAirportLabels(online) {
       const offset=i===0?-23:23;
       label(names[i],x+offset*Math.cos(angle),y+offset*Math.sin(angle),"runway");
     }
+  }
+  for (const {name,point} of zuckStands) {
+    label(name,...loc(point),"stand");
   }
   for (const {name,point} of stands) {
     const [x,y]=loc(point);

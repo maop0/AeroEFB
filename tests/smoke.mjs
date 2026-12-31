@@ -31,7 +31,7 @@ await run(18380, ["--demo"], async (api, base) => {
   const panel=await fetch(base);
   assert.match(panel.headers.get("content-security-policy"),/connect-src [^;]*https:\/\/tiles\.openfreemap\.org/);
   assert.match(await panel.text(), /AeroEFB/);
-  for (const asset of ["vendor/maplibre-gl.js","vendor/airport-tiles.js","map.js","positron.js","map.css"]) {
+  for (const asset of ["vendor/maplibre-gl.js","zuck-stands.js","map.js","positron.js","map.css"]) {
     assert.equal((await fetch(base+"/map/"+asset)).status,200,asset);
   }
   assert.equal((await (await fetch(base + "/land.json")).json()).length, 128);
