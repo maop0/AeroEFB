@@ -72,33 +72,78 @@ struct FlightDeck: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "airplane.circle.fill").font(.title).foregroundStyle(.cyan)
-            VStack(alignment: .leading) {
-                Text(plane?.aircraft.callsign.nonblank ?? "AeroEFB").font(.headline)
-                Text("仅供模拟飞行").font(.caption2).foregroundStyle(.secondary)
-            }
-            if bridge.status?.mode == "demo" { Text("DEMO · 加速").foregroundStyle(.orange).font(.caption.bold()) }
+        Group {
             if showInstruments {
-                Instruments(frame: plane, indicated: $indicated)
-                    .frame(minWidth: 96, maxWidth: .infinity)
+                ViewThatFits(in: .horizontal) {
+                    headerRow(inlineInstruments: true)
+                    headerRow(inlineInstruments: true, compactDetails: true)
+                    VStack(spacing: 8) {
+                        headerRow(inlineInstruments: false, compactDetails: true)
+                        ViewThatFits(in: .horizontal) {
+                            instruments.grid(columns: 8)
+                            instruments.grid(columns: 4)
+                            instruments.grid(columns: 2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            } else {
+                headerRow(inlineInstruments: false)
+            }
+        }.padding(.horizontal, 14).padding(.vertical, 10)
+    }
+
+    private var instruments: Instruments {
+        Instruments(frame: plane, indicated: $indicated)
+    }
+
+    private func headerRow(inlineInstruments: Bool, compactDetails: Bool = false) -> some View {
+        let connected = bridge.status != nil
+        return HStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "airplane.circle.fill").font(.title).foregroundStyle(.cyan)
+                VStack(alignment: .leading) {
+                    Text(plane?.aircraft.callsign.nonblank ?? "AeroEFB").font(.headline)
+                    Text("仅供模拟飞行").font(.caption2).foregroundStyle(.secondary)
+                    if bridge.status?.mode == "demo" {
+                        Text("DEMO · 加速").foregroundStyle(.orange).font(.caption.bold())
+                    }
+                }.lineLimit(1)
+            }
+            if inlineInstruments {
+                instruments.frame(maxWidth: .infinity)
             } else {
                 Spacer(minLength: 0)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) {
-                    Text(plane?.aircraft.title ?? "")
-                    Text(route?.routeTitle ?? "")
-                    TimelineView(.periodic(from: .now, by: 1)) { Text($0.date.utc).monospacedDigit() }
-                }.fixedSize()
-                Text(route?.routeTitle ?? "").fixedSize()
-                EmptyView()
+            if compactDetails {
+                headerDetails.frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .trailing)
+            } else {
+                headerDetails
             }
             Button { panel = .settings } label: {
-                Label(bridge.status?.label ?? bridge.message, systemImage: "wifi")
-                    .lineLimit(2).font(.caption.bold()).foregroundStyle(plane == nil ? Color.orange : .cyan)
+                Label(connected ? "已连接" : "未连接", systemImage: connected ? "wifi" : "wifi.slash")
+                    .font(.caption.bold())
+                    .foregroundStyle(connected ? Color.cyan : .orange)
+                    .fixedSize()
             }
-        }.padding(.horizontal, 14).padding(.vertical, 10)
+        }
+    }
+
+    private var headerDetails: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                if let title = plane?.aircraft.title.nonblank { Text(title) }
+                if let route { Text(route.routeTitle) }
+                clock
+            }.fixedSize()
+            if let route { Text(route.routeTitle).fixedSize() }
+            clock.fixedSize()
+            EmptyView()
+        }
+    }
+
+    private var clock: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { Text($0.date.utc).monospacedDigit() }
     }
 
     private var rail: some View {
@@ -197,44 +242,57 @@ private extension String {
 }
 
 private struct Instruments: View {
+    private struct Reading {
+        let title: String
+        let value: Double?
+        let unit: String
+        var format = "%.0f"
+        var action: (() -> Void)?
+    }
+
     let frame: Telemetry?
     @Binding var indicated: Bool
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            readings
-            ScrollView(.horizontal, showsIndicators: false) {
-                readings
-            }
-        }
+        grid(columns: 8)
     }
 
-    private var readings: some View {
-        HStack(spacing: 10) {
-            item("IAS", frame?.speed.iasKt, "kt")
-            item("TAS", frame?.speed.tasKt, "kt")
-            item("GS", frame?.speed.gsKt, "kt")
-            Button { indicated.toggle() } label: {
-                item(indicated ? "ALT IND" : "ALT MSL",
-                     indicated ? frame?.position.indicatedFt : frame?.position.altitudeFt, "ft")
-            }.buttonStyle(.plain)
-            item("VS", frame?.speed.verticalFpm, "fpm")
-            item("HDG", frame?.attitude.headingMagnetic, "°M")
-            item("MACH", frame?.speed.mach, "", "%.2f")
-            item("TRK", frame?.attitude.trackTrue, "°T")
-            item("WIND", frame?.environment.windSpeedKt, "kt")
-            item("WDIR", frame?.environment.windDirection, "°T")
-            item("OAT", frame?.environment.temperatureC, "°C")
-            item("AGL", frame?.position.aglFt, "ft")
+    func grid(columns: Int) -> some View {
+        let readings: [Reading] = [
+            .init(title: "IAS", value: frame?.speed.iasKt, unit: "kt"),
+            .init(title: "TAS", value: frame?.speed.tasKt, unit: "kt"),
+            .init(title: "GS", value: frame?.speed.gsKt, unit: "kt"),
+            .init(title: indicated ? "ALT IND" : "ALT MSL",
+                  value: indicated ? frame?.position.indicatedFt : frame?.position.altitudeFt,
+                  unit: "ft", action: { indicated.toggle() }),
+            .init(title: "VS", value: frame?.speed.verticalFpm, unit: "fpm"),
+            .init(title: "HDG", value: frame?.attitude.headingMagnetic, unit: "°M"),
+            .init(title: "MACH", value: frame?.speed.mach, unit: "", format: "%.2f"),
+            .init(title: "TRK", value: frame?.attitude.trackTrue, unit: "°T")
+        ]
+        let rowStarts = Array(stride(from: 0, to: readings.count, by: columns))
+        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+            ForEach(rowStarts, id: \.self) { start in
+                GridRow {
+                    ForEach(readings[start..<min(start + columns, readings.count)], id: \.title) { reading in
+                        if let action = reading.action {
+                            Button(action: action) { item(reading) }.buttonStyle(.plain)
+                        } else {
+                            item(reading)
+                        }
+                    }
+                }
+            }
         }.fixedSize(horizontal: true, vertical: false)
     }
 
-    private func item(_ title: String, _ value: Double?, _ unit: String, _ format: String = "%.0f") -> some View {
+    private func item(_ reading: Reading) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2.bold()).foregroundStyle(.secondary)
+            Text(reading.title).font(.caption2.bold()).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value.map { String(format: format, $0) } ?? "—").font(.subheadline.bold()).monospacedDigit()
-                if !unit.isEmpty { Text(unit).font(.caption2).foregroundStyle(.secondary) }
+                Text(reading.value.map { String(format: reading.format, $0) } ?? "—")
+                    .font(.subheadline.bold()).monospacedDigit()
+                if !reading.unit.isEmpty { Text(reading.unit).font(.caption2).foregroundStyle(.secondary) }
             }
         }
     }
