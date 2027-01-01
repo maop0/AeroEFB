@@ -28,12 +28,14 @@ struct FlightDeck: View {
     @ObservedObject var bridge: Bridge
     @State private var panel = Panel.map
     @State private var following = false
-    @State private var orientation = Orientation.north
+    @AppStorage("mapOrientation") private var orientation = Orientation.north
     @AppStorage("mapBasemap") private var basemap = MapBasemap.standard
-    @State private var trail = true
-    @State private var showTraffic = true
+    @AppStorage("mapTrail") private var trail = true
+    @AppStorage("mapTraffic") private var showTraffic = true
     @State private var nearby = 0
-    @State private var pairing = false
+    @AppStorage("showInstruments") private var showInstruments = true
+    @AppStorage("indicatedAltitude") private var indicated = false
+    @State private var showingSettings = false
     @State private var fit = 0
     @State private var fullChart = false
     private var plane: Telemetry? { bridge.frame }
@@ -43,8 +45,10 @@ struct FlightDeck: View {
         VStack(spacing: 0) {
             header
             Divider()
-            Instruments(frame: plane)
-            Divider()
+            if showInstruments {
+                Instruments(frame: plane, indicated: $indicated)
+                Divider()
+            }
             GeometryReader { geo in
                 let narrow = geo.size.width < 720
                 let hasMap = panel == .map || (!narrow && !fullChart)
@@ -68,8 +72,18 @@ struct FlightDeck: View {
             }
         }
         .background(Color(red: 0.04, green: 0.08, blue: 0.13))
-        .sheet(isPresented: $pairing) { PairingView(bridge: bridge) }
-        .onAppear { if bridge.pairing == nil { pairing = true } }
+        .disabled(showingSettings)
+        .accessibilityHidden(showingSettings)
+        .overlay {
+            if showingSettings {
+                SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
+                             trail: $trail, showTraffic: $showTraffic,
+                             showInstruments: $showInstruments, indicated: $indicated) {
+                    showingSettings = false
+                }
+            }
+        }
+        .onAppear { if bridge.pairing == nil { showingSettings = true } }
     }
 
     private var header: some View {
@@ -90,7 +104,7 @@ struct FlightDeck: View {
                 Text(route?.routeTitle ?? "").fixedSize()
                 EmptyView()
             }
-            Button { pairing = true } label: {
+            Button { showingSettings = true } label: {
                 Label(bridge.status?.label ?? bridge.message, systemImage: "wifi")
                     .lineLimit(2).font(.caption.bold()).foregroundStyle(plane == nil ? Color.orange : .cyan)
             }
@@ -110,7 +124,8 @@ struct FlightDeck: View {
                 }.foregroundStyle(tab == panel ? Color.cyan : .secondary)
             }
             Spacer()
-            Button { pairing = true } label: { Image(systemName: "gearshape").font(.title2) }
+            Button { showingSettings = true } label: { Image(systemName: "gearshape").font(.title2) }
+                .accessibilityLabel("设置")
         }.padding(.horizontal, 6).padding(.vertical)
     }
 
@@ -195,7 +210,7 @@ private extension String {
 
 private struct Instruments: View {
     let frame: Telemetry?
-    @State private var indicated = false
+    @Binding var indicated: Bool
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -230,8 +245,90 @@ private struct Instruments: View {
     }
 }
 
-private struct PairingView: View {
-    @Environment(\.dismiss) private var dismiss
+private struct SettingsPage: View {
+    @ObservedObject var bridge: Bridge
+    @Binding var basemap: MapBasemap
+    @Binding var orientation: Orientation
+    @Binding var trail: Bool
+    @Binding var showTraffic: Bool
+    @Binding var showInstruments: Bool
+    @Binding var indicated: Bool
+    let close: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("设置", systemImage: "gearshape").font(.title2.bold())
+                Spacer()
+                Button("完成", action: close).buttonStyle(.borderedProminent)
+                    .foregroundStyle(.black).keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            Divider()
+            GeometryReader { geometry in
+                let wide = geometry.size.width >= 800 && !typeSize.isAccessibilitySize
+                let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+                                  : AnyLayout(VStackLayout(spacing: 20))
+                ScrollView {
+                    layout {
+                        BridgeSettings(bridge: bridge)
+                            .frame(maxWidth: .infinity)
+                        preferences.frame(maxWidth: .infinity)
+                    }
+                    .frame(maxWidth: 1100)
+                    .padding(wide ? 28 : 16)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+        }
+        .background(Color(red: 0.04, green: 0.08, blue: 0.13).ignoresSafeArea())
+    }
+
+    private var preferences: some View {
+        VStack(spacing: 20) {
+            GroupBox {
+                VStack(spacing: 12) {
+                    LabeledContent("底图") {
+                        Picker("底图", selection: $basemap) {
+                            Text("标准地图").tag(MapBasemap.standard)
+                            Text("卫星地图").tag(MapBasemap.satellite)
+                        }.labelsHidden()
+                    }
+                    Divider()
+                    LabeledContent("地图朝向") {
+                        Picker("地图朝向", selection: $orientation) {
+                            ForEach(Orientation.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.labelsHidden()
+                    }
+                    Divider()
+                    Toggle("实际航迹", isOn: $trail)
+                    Divider()
+                    Toggle("附近飞机（含 vPilot）", isOn: $showTraffic)
+                }.pickerStyle(.menu).padding(.top, 10)
+            } label: {
+                Label("地图", systemImage: "map").foregroundStyle(.cyan)
+            }
+            GroupBox {
+                VStack(spacing: 12) {
+                    Toggle("显示仪表栏", isOn: $showInstruments)
+                    Divider()
+                    LabeledContent("高度读数") {
+                        Picker("高度读数", selection: $indicated) {
+                            Text("海拔高度 (MSL)").tag(false)
+                            Text("指示高度 (IND)").tag(true)
+                        }.pickerStyle(.menu).disabled(!showInstruments).labelsHidden()
+                    }
+                }.padding(.top, 10)
+            } label: {
+                Label("飞行仪表", systemImage: "gauge.with.dots.needle.50percent").foregroundStyle(.cyan)
+            }
+        }
+    }
+}
+
+private struct BridgeSettings: View {
     @ObservedObject var bridge: Bridge
     @StateObject private var discovery = Discovery()
     @State private var ip = ""
@@ -243,43 +340,60 @@ private struct PairingView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("同一局域网内的电脑") {
-                    if discovery.hosts.isEmpty { Text("搜索中… 也可以手动输入 IP").foregroundStyle(.secondary) }
-                    ForEach(discovery.hosts) { host in
-                        Button("\(host.id)   \(host.ip)") { ip = host.ip; port = String(host.port) }
+        GroupBox {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(bridge.status?.label ?? bridge.message)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Divider()
+                Text("同一局域网内的电脑").font(.headline)
+                if discovery.hosts.isEmpty {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("搜索中… 也可以手动输入 IP").foregroundStyle(.secondary)
                     }
                 }
-                Section("Windows Bridge") {
+                ForEach(discovery.hosts) { host in
+                    Button("\(host.id)   \(host.ip)") { ip = host.ip; port = String(host.port) }
+                }
+                Divider()
+                LabeledContent("IP 地址") {
                     TextField("电脑私网 IPv4", text: $ip).keyboardType(.decimalPad)
+                }
+                LabeledContent("端口") {
                     TextField("端口", text: $port).keyboardType(.numberPad)
+                }
+                LabeledContent("配对码") {
                     SecureField("控制台显示的 40 位配对码", text: $code)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    Button("连接并记住此电脑") { bridge.connect(destination) }.disabled(!destination.valid)
-                    Text(bridge.status?.label ?? bridge.message)
-                    if bridge.saveFailed { Text("未能保存配对码").foregroundStyle(.orange) }
-                    if bridge.pairing != nil {
-                        Button("断开并忘记电脑", role: .destructive) {
-                            bridge.disconnect()
-                            Pairing.forget()
-                            code = ""
-                        }
+                }
+                Button { bridge.connect(destination) } label: {
+                    Text("连接并记住此电脑").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).disabled(!destination.valid)
+                if bridge.saveFailed { Text("未能保存配对码").foregroundStyle(.orange) }
+                if bridge.pairing != nil {
+                    Button("断开并忘记电脑", role: .destructive) {
+                        bridge.disconnect()
+                        Pairing.forget()
+                        code = ""
                     }
                 }
-                Text("请在 Windows 上以 --lan 加电脑的私网 IPv4 启动 Bridge，并允许本地网络访问。仅供模拟飞行。")
+                Text("在 Windows 上用 --lan 和电脑的私网 IPv4 地址启动 Bridge，并允许本地网络访问。仅供模拟飞行。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .navigationTitle("连接 AeroEFB")
-            .toolbar { Button("完成") { dismiss() } }
-            .onAppear {
-                if let previous = bridge.pairing {
-                    ip = previous.host
-                    port = String(previous.port)
-                    code = previous.code
-                }
-                discovery.start()
-            }
-            .onDisappear { discovery.stop() }
+            .textFieldStyle(.roundedBorder)
+            .padding(.top, 10)
+        } label: {
+            Label("Windows Bridge", systemImage: "desktopcomputer").foregroundStyle(.cyan)
         }
+        .onAppear {
+            if let previous = bridge.pairing {
+                ip = previous.host
+                port = String(previous.port)
+                code = previous.code
+            }
+            discovery.start()
+        }
+        .onDisappear { discovery.stop() }
     }
 }

@@ -24,8 +24,9 @@ dotnet run --project windows-bridge -- --demo --open
 
 1. 在 Windows 上用 `ipconfig` 找到连接 iPad 所在 Wi-Fi 或以太网的 IPv4。把下面示例中的 `192.168.1.100` 换成本机地址。局域网监听需要显式指定，程序不修改防火墙。
 2. 在 Mac 保留仓库目录结构，iPad 工程会从同级的 `windows-bridge/wwwroot` 打包 `map` 目录和 `land.json`。用 Xcode 打开 `ipad-client/AeroEFB.xcodeproj`，选择 AeroEFB 目标、自己的签名团队、可用的 Bundle Identifier 和 iPadOS 17 或更新版本的 iPad。运行工程并允许访问本地网络。
-3. 点击右上角连接状态，选择发现的电脑或手动输入 IP 和端口，输入 Windows 控制台的 40 位配对码。连接成功后点击「完成」。重新打开应用时会从钥匙串取回配对信息。若网络隔离或 Bonjour 不可用，尝试手动输入 IP。若 IP 改变，重新指定新地址并重启 Bridge。
-4. 使用已信任的专用局域网。Windows 防火墙只需允许本地子网访问专用网络上的 Bridge TCP 端口。不要做公网端口转发。Bonjour 发现依赖组播和 Windows DNS 服务。
+3. 未配对时会自动进入全屏「设置」页面。也可点击右上角连接状态或左下角齿轮进入。在 Windows Bridge 区域选择发现的电脑或手动输入 IP 和端口，输入 Windows 控制台的 40 位配对码。连接成功后点击「完成」。重新打开应用时会从钥匙串取回配对信息。若网络隔离或 Bonjour 不可用，尝试手动输入 IP。若 IP 改变，重新指定新地址并重启 Bridge。
+4. 在「设置」中可切换底图、地图朝向、实际航迹和附近飞机，也可隐藏仪表栏或选择海拔高度（MSL）与指示高度（IND）。这些偏好会自动保存，与地图快捷菜单和仪表栏的高度按钮同步。点击「完成」返回原页面。
+5. 使用已信任的专用局域网。Windows 防火墙只需允许本地子网访问专用网络上的 Bridge TCP 端口。不要做公网端口转发。Bonjour 发现依赖组播和 Windows DNS 服务。
 
 ```powershell
 # 源码版
