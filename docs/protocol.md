@@ -18,6 +18,7 @@
 连接后依次推送 status、flightplan 和可用的 telemetry。状态变化时立即推送，平时每秒发送一次心跳。航路变更按 revision 发送，plan 为 null 时清空。遥测按约 10 Hz 抽取最新帧，不累计回放旧帧。sequence 在进程内单调增加，重启可归零。3 秒无新采样则 valid 为 false，仪表清空。iPad 连续 4 秒收不到消息时重连，重试间隔从 1 秒递增至 8 秒。
 
 - telemetry 包含 UTC timestamp、position、speed、attitude、environment、onGround、paused、aircraft 和可空的 navigation。
+- 本机 aircraft.callsign 由 MSFS 的 ATC AIRLINE 和 ATC FLIGHT NUMBER 拼接。未填写航班号时为空。
 - traffic 独立于本机遥测推送，约 2 Hz。每次用 targets 全量替换旧列表。timestamp 为 UTC，targets 为空数组表示当前没有目标。超过 3 秒没有完整扫描或本机失效时推送不带 timestamp 的空列表，断线也应立即清空。旧版 Bridge 不发送此消息。
 - traffic.ownIcon 和 targets[].icon 可选。model 为模拟器模型代号或通用分类，engines 为图标使用的发动机数。outline 是机头朝上的右半轮廓，依次为 x、y 整数对，单位为 0.1 显示点，原点在中心，向右、向下为正。按逆序镜像 x 并闭合后按真航向旋转。缺失时使用通用标记。
 - 图标的 spanM、lengthM 为标称翼展和机长，单位为米。estimated 为 true 表示使用通用模型估计。机场图将未旋转轮廓的宽高映射到这两个尺寸，再根据比例尺和可读性下限统一缩放。旧版缺少尺寸时保留原显示尺寸。

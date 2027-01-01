@@ -429,6 +429,14 @@ bytes.CopyTo(packet.AsSpan(40));
 var header = MemoryMarshal.Cast<byte, uint>(packet.AsSpan(0, 40));
 header[3] = header[5] = 1;
 header[9] = (uint)vars.Length;
+var identityPacket = new byte[40 + 224];
+var identityHeader = MemoryMarshal.Cast<byte, uint>(identityPacket.AsSpan(0, 40));
+identityHeader[3] = identityHeader[5] = 2;
+identityHeader[9] = 4;
+"Test aircraft"u8.CopyTo(identityPacket.AsSpan(40));
+" CPA "u8.CopyTo(identityPacket.AsSpan(40 + 128));
+" 012A "u8.CopyTo(identityPacket.AsSpan(40 + 160));
+session.Dispatch(8, identityPacket);
 session.Dispatch(8, packet);
 Check(fixture.Read().Telemetry == null, "no data in simulator menus");
 void SimEvent(uint id, uint value) =>
@@ -436,7 +444,14 @@ void SimEvent(uint id, uint value) =>
 SimEvent(11, 1);
 SimEvent(10, 4);
 session.Dispatch(8, packet);
-Check(fixture.Read().Telemetry is { Paused: true, Position.Lat: 22, Speed.GsKt: 498 }, "packed frame and active pause");
+Check(fixture.Read().Telemetry is { Paused: true, Position.Lat: 22, Speed.GsKt: 498,
+    Aircraft: { Title: "Test aircraft", Callsign: "CPA012A" } }, "packed frame, active pause and flight callsign");
+var noFlightNumber = new SimSession(0, fixture, new Airports(new()));
+identityPacket.AsSpan(40 + 160, 32).Clear();
+noFlightNumber.Dispatch(8, identityPacket);
+noFlightNumber.Dispatch(4, MemoryMarshal.AsBytes(new uint[] { 24, 0, 4, 0, 11, 1 }.AsSpan()));
+noFlightNumber.Dispatch(8, packet);
+Check(fixture.Read().Telemetry?.Aircraft.Callsign == "", "no callsign without a flight number");
 var menuSession = new SimSession(0, fixture, new Airports(new()));
 menuSession.Dispatch(4, MemoryMarshal.AsBytes(new uint[] { 24, 0, 4, 0, 11, 1 }.AsSpan()));
 BitConverter.TryWriteBytes(packet.AsSpan(packet.Length-8), 32d);

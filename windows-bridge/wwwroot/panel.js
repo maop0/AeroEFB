@@ -37,7 +37,7 @@ function render() {
   const numbers=p?[p.speed.iasKt,p.speed.tasKt,p.speed.gsKt,p.position.altitudeFt,p.speed.verticalFpm,
     d(p.attitude.headingMagnetic),p.speed.mach.toFixed(2),d(p.environment.windDirection)+"°/"+Math.round(p.environment.windSpeedKt)]:[];
   document.querySelectorAll("#instruments b").forEach((el,i) => el.textContent=typeof numbers[i]==="number"?Math.round(numbers[i]):numbers[i]??"—");
-  $("#flight").textContent = p ? p.aircraft.callsign+"  ·  "+p.aircraft.title : "—";
+  $("#flight").textContent = p ? [p.aircraft.callsign, p.aircraft.title].filter(Boolean).join("  ·  ") : "—";
   $("#pos").textContent = p ? p.position.lat.toFixed(5)+"°   "+p.position.lon.toFixed(5)+"°" : "—";
   const a=p?.avionics;
   $("#avionics").hidden=!a;

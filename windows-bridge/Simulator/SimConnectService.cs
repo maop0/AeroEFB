@@ -92,7 +92,8 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
         // VISUAL_FRAME also lets us distinguish paused frames from a dead connection.
         Check(SimConnect_RequestDataOnSimObject(sim, Flight, Flight, 0, 2));
         Check(SimConnect_AddToDataDefinition(sim, Identity, "TITLE", null, 8));
-        Check(SimConnect_AddToDataDefinition(sim, Identity, "ATC ID", null, 6));
+        Check(SimConnect_AddToDataDefinition(sim, Identity, "ATC AIRLINE", null, 6));
+        Check(SimConnect_AddToDataDefinition(sim, Identity, "ATC FLIGHT NUMBER", null, 6));
         Check(SimConnect_AddToDataDefinition(sim, Identity, "GPS WP NEXT ID", null, 6));
         Check(SimConnect_RequestDataOnSimObject(sim, Identity, Identity, 0, 4));
         Check(SimConnect_SubscribeToSystemEvent(sim, PauseEvent, "Pause_EX1"));
@@ -172,9 +173,11 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
             case 8 when data.Length >= ObjectHeader:
                 lastResponse = Environment.TickCount64;
                 var payload = data[ObjectHeader..];
-                if (words[3] == Identity && payload.Length >= 192)
+                if (words[3] == Identity && payload.Length >= 224)
                 {
-                    var identity = new Aircraft(Text(payload[..128]), Text(payload[128..160]));
+                    var flightNumber = Text(payload[160..192]);
+                    var callsign = flightNumber.Length == 0 ? "" : Text(payload[128..160]) + flightNumber;
+                    var identity = new Aircraft(Text(payload[..128]), callsign);
                     if (aircraft != identity)
                     {
                         link.Reset();
@@ -182,7 +185,7 @@ sealed class SimSession(nint sim, FlightState state, Airports airports)
                         guidanceData = null;
                     }
                     aircraft = identity;
-                    gpsNext = Text(payload[160..192]);
+                    gpsNext = Text(payload[192..224]);
                     if (!requestedInstruments && IniA330.Supports(aircraft) && sim != 0)
                     {
                         requestedInstruments = true;
