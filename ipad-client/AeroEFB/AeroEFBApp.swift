@@ -112,7 +112,7 @@ struct FlightDeck: View {
             }
             if inlineInstruments {
                 instruments
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, compactDetails ? 24 : 32)
             } else {
                 Spacer(minLength: 0)
             }
