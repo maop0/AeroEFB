@@ -15,11 +15,12 @@ struct AeroEFBApp: App {
 }
 
 private enum Panel: String, CaseIterable {
-    case map = "地图", charts = "机场航图"
+    case map = "地图", charts = "机场航图", settings = "设置"
     var icon: String {
         switch self {
         case .map: return "map"
         case .charts: return "doc.richtext"
+        case .settings: return "gearshape"
         }
     }
 }
@@ -35,7 +36,6 @@ struct FlightDeck: View {
     @State private var nearby = 0
     @AppStorage("showInstruments") private var showInstruments = true
     @AppStorage("indicatedAltitude") private var indicated = false
-    @State private var showingSettings = false
     @State private var fit = 0
     @State private var fullChart = false
     private var plane: Telemetry? { bridge.frame }
@@ -49,41 +49,30 @@ struct FlightDeck: View {
                 Instruments(frame: plane, indicated: $indicated)
                 Divider()
             }
-            GeometryReader { geo in
-                let narrow = geo.size.width < 720
-                let hasMap = panel == .map || (!narrow && !fullChart)
-                HStack(spacing: 0) {
-                    if !narrow { rail }
-                    if hasMap { map }
-                    if panel == .charts {
-                        if hasMap { Divider() }
-                        chartPanel
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .frame(width: hasMap ? geo.size.width * 0.47 : nil)
-                    }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if narrow {
-                        Picker("页面", selection: $panel) {
-                            ForEach(Panel.allCases, id: \.self) { Text($0.rawValue) }
-                        }.pickerStyle(.segmented).padding(5).background(.ultraThinMaterial)
+            HStack(spacing: 0) {
+                rail
+                Divider()
+                GeometryReader { geo in
+                    let split = geo.size.width >= 652 && !fullChart
+                    HStack(spacing: 0) {
+                        if panel == .map || (panel == .charts && split) { map }
+                        if panel == .charts {
+                            if split { Divider() }
+                            chartPanel
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(width: split ? geo.size.width * 0.5 : nil)
+                        }
+                        if panel == .settings {
+                            SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
+                                         trail: $trail, showTraffic: $showTraffic,
+                                         showInstruments: $showInstruments, indicated: $indicated)
+                        }
                     }
                 }
             }
         }
         .background(Color(red: 0.04, green: 0.08, blue: 0.13))
-        .disabled(showingSettings)
-        .accessibilityHidden(showingSettings)
-        .overlay {
-            if showingSettings {
-                SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
-                             trail: $trail, showTraffic: $showTraffic,
-                             showInstruments: $showInstruments, indicated: $indicated) {
-                    showingSettings = false
-                }
-            }
-        }
-        .onAppear { if bridge.pairing == nil { showingSettings = true } }
+        .onAppear { if bridge.pairing == nil { panel = .settings } }
     }
 
     private var header: some View {
@@ -104,7 +93,7 @@ struct FlightDeck: View {
                 Text(route?.routeTitle ?? "").fixedSize()
                 EmptyView()
             }
-            Button { showingSettings = true } label: {
+            Button { panel = .settings } label: {
                 Label(bridge.status?.label ?? bridge.message, systemImage: "wifi")
                     .lineLimit(2).font(.caption.bold()).foregroundStyle(plane == nil ? Color.orange : .cyan)
             }
@@ -114,7 +103,8 @@ struct FlightDeck: View {
     private var rail: some View {
         VStack(spacing: 18) {
             ForEach(Panel.allCases, id: \.self) { tab in
-                Button { panel = panel == tab ? .map : tab } label: {
+                if tab == .settings { Spacer(minLength: 0) }
+                Button { panel = tab } label: {
                     VStack(spacing: 5) {
                         Image(systemName: tab.icon).font(.title2)
                         Text(tab.rawValue).font(.caption2)
@@ -123,9 +113,6 @@ struct FlightDeck: View {
                                     in: RoundedRectangle(cornerRadius: 12))
                 }.foregroundStyle(tab == panel ? Color.cyan : .secondary)
             }
-            Spacer()
-            Button { showingSettings = true } label: { Image(systemName: "gearshape").font(.title2) }
-                .accessibilityLabel("设置")
         }.padding(.horizontal, 6).padding(.vertical)
     }
 
@@ -253,7 +240,6 @@ private struct SettingsPage: View {
     @Binding var showTraffic: Bool
     @Binding var showInstruments: Bool
     @Binding var indicated: Bool
-    let close: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -261,13 +247,11 @@ private struct SettingsPage: View {
             HStack {
                 Label("设置", systemImage: "gearshape").font(.title2.bold())
                 Spacer()
-                Button("完成", action: close).buttonStyle(.borderedProminent)
-                    .foregroundStyle(.black).keyboardShortcut(.cancelAction)
             }
             .padding()
             Divider()
             GeometryReader { geometry in
-                let wide = geometry.size.width >= 800 && !typeSize.isAccessibilitySize
+                let wide = geometry.size.width >= 740 && !typeSize.isAccessibilitySize
                 let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
                                   : AnyLayout(VStackLayout(spacing: 20))
                 ScrollView {
