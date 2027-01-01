@@ -37,7 +37,7 @@ struct FlightDeck: View {
     @AppStorage("showInstruments") private var showInstruments = true
     @AppStorage("indicatedAltitude") private var indicated = false
     @State private var fit = 0
-    @State private var fullChart = false
+    @State private var hasOpenedCharts = false
     private var plane: Telemetry? { bridge.frame }
     private var route: Plan? { bridge.plan }
 
@@ -48,23 +48,23 @@ struct FlightDeck: View {
             HStack(spacing: 0) {
                 rail
                 Divider()
-                GeometryReader { geo in
-                    let split = geo.size.width >= 652 && !fullChart
-                    HStack(spacing: 0) {
-                        if panel == .map || (panel == .charts && split) { map }
-                        if panel == .charts {
-                            if split { Divider() }
-                            chartPanel
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .frame(width: split ? geo.size.width * 0.5 : nil)
-                        }
-                        if panel == .settings {
-                            SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
-                                         trail: $trail, showTraffic: $showTraffic,
-                                         showInstruments: $showInstruments, indicated: $indicated)
-                        }
+                ZStack {
+                    if panel == .map { map }
+                    if panel == .settings {
+                        SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
+                                     trail: $trail, showTraffic: $showTraffic,
+                                     showInstruments: $showInstruments, indicated: $indicated)
                     }
-                }
+                    // Keep the catalog and PDF view alive when switching panels.
+                    if hasOpenedCharts {
+                        ChartFoxLibrary(route: route, isVisible: panel == .charts)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .opacity(panel == .charts ? 1 : 0)
+                            .allowsHitTesting(panel == .charts)
+                            .accessibilityHidden(panel != .charts)
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color(red: 0.04, green: 0.08, blue: 0.13))
@@ -151,7 +151,10 @@ struct FlightDeck: View {
         VStack(spacing: 18) {
             ForEach(Panel.allCases, id: \.self) { tab in
                 if tab == .settings { Spacer(minLength: 0) }
-                Button { panel = tab } label: {
+                Button {
+                    if tab == .charts { hasOpenedCharts = true }
+                    panel = tab
+                } label: {
                     VStack(spacing: 5) {
                         Image(systemName: tab.icon).font(.title2)
                         Text(tab.rawValue).font(.caption2)
@@ -223,18 +226,6 @@ struct FlightDeck: View {
                 }.font(.title2).buttonStyle(.bordered).padding(8)
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.bottom, 32).padding(.trailing)
             }
-    }
-
-    private var chartPanel: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(Panel.charts.rawValue).font(.headline)
-                Spacer()
-                Button(fullChart ? "分屏" : "全屏") { fullChart.toggle() }
-            }.padding(.horizontal).padding(.top, 10)
-            ChartFoxLibrary(route: route)
-                .padding(12)
-        }
     }
 }
 

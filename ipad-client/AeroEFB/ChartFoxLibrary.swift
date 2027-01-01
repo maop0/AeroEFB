@@ -3,6 +3,10 @@ import PDFKit
 import SwiftUI
 
 struct ChartFoxLibrary: View {
+    private enum Field: Hashable {
+        case airport, search
+    }
+
     private enum ProcedurePage {
         case runways(Int)
         case charts(Int, String?)
@@ -15,6 +19,7 @@ struct ChartFoxLibrary: View {
     }
 
     let route: Plan?
+    let isVisible: Bool
     @EnvironmentObject private var session: ChartFoxSession
     @Environment(\.webAuthenticationSession) private var web
     @AppStorage("chartfox.recent") private var recent = ""
@@ -30,7 +35,7 @@ struct ChartFoxLibrary: View {
     @State private var loading = false
     @State private var loggingIn = false
     @State private var message: String?
-    @FocusState private var editing: Bool
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -57,6 +62,9 @@ struct ChartFoxLibrary: View {
             }.font(.caption)
         }
         .task(id: request) { await load() }
+        .onChange(of: isVisible) { _, visible in
+            if !visible { focusedField = nil }
+        }
         .onChange(of: session.connected) { _, connected in
             if connected {
                 request = UUID()
@@ -86,7 +94,7 @@ struct ChartFoxLibrary: View {
             HStack {
                 TextField("机场 ICAO，如 ZUCK", text: $input)
                     .autocorrectionDisabled().textInputAutocapitalization(.characters)
-                    .textFieldStyle(.roundedBorder).submitLabel(.search).focused($editing)
+                    .textFieldStyle(.roundedBorder).submitLabel(.search).focused($focusedField, equals: .airport)
                     .onSubmit { choose(input) }
                 Button("查询") { choose(input) }.buttonStyle(.borderedProminent)
                     .foregroundStyle(ChartFoxSession.icao(input) == nil ? Color.secondary : Color.black)
@@ -129,6 +137,7 @@ struct ChartFoxLibrary: View {
                 } else {
                     TextField("搜索图名、编号、跑道或分类", text: $search)
                         .autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                        .focused($focusedField, equals: .search)
                     catalog
                 }
             }
@@ -264,7 +273,7 @@ struct ChartFoxLibrary: View {
 
     private func choose(_ value: String, refresh: Bool = false) {
         guard let code = ChartFoxSession.icao(value) else { return }
-        editing = false
+        focusedField = nil
         input = ""
         search = ""
         groups = []
