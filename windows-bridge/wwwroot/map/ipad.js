@@ -12,18 +12,11 @@ function updateMap(state) {
   if ("satellite" in state) basemap.setSatellite(state.satellite);
   if ("plan" in state) {
     setPlan(state.plan);
-    if (!state.following && !layout) mode="fit";
-  }
-  if ("airport" in state) {
-    if (state.airport) {
-      const code=state.airport.icao;
-      const runway=code===plan?.origin ? plan.departureRunway : code===plan?.destination ? plan.arrivalRunway : null;
-      setLayout(state.airport,runway);
-    } else layout=undefined;
+    if (!state.following) mode="fit";
   }
   if (lastFit!==state.fit) {
     lastFit=state.fit;
-    if (!state.airport) mode="fit";
+    mode="fit";
   }
   if (plane && lastNearby!==state.nearby) {
     lastNearby=state.nearby;

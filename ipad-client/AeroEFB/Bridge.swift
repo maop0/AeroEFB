@@ -51,13 +51,10 @@ final class Bridge: ObservableObject {
     @Published private(set) var traffic: Traffic?
     @Published private(set) var status: Status?
     @Published private(set) var plan: Plan?
-    @Published private(set) var airport: Airport?
     @Published private(set) var message = "请连接 Windows Bridge"
-    @Published private(set) var layoutMessage = ""
     @Published private(set) var saveFailed = false
     private(set) var pairing: Pairing?
     private var worker: Task<Void, Never>?
-    private var lookup: Task<Void, Never>?
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
     private var lastReceived = Date.distantPast
@@ -83,7 +80,6 @@ final class Bridge: ObservableObject {
         traffic = nil
         status = nil
         plan = nil
-        clearLayout()
     }
 
     func connect(_ destination: Pairing) {
@@ -128,7 +124,6 @@ final class Bridge: ObservableObject {
                             let value = try self.decoder.decode(Status.self, from: data)
                             self.status = value
                             if !value.valid { self.frame = nil; self.traffic = nil }
-                            if !value.connected && self.airport != nil { self.clearLayout() }
                             if !stored {
                                 self.saveFailed = !destination.save()
                                 stored = true
@@ -153,32 +148,6 @@ final class Bridge: ObservableObject {
                 if Task.isCancelled { return }
                 try? await Task.sleep(for: .seconds(backoff))
                 backoff = min(8, backoff * 2)
-            }
-        }
-    }
-
-    func clearLayout() {
-        lookup?.cancel()
-        airport = nil
-        layoutMessage = ""
-    }
-
-    func loadAirport(_ code: String) {
-        clearLayout()
-        let id = code.uppercased()
-        guard id.count == 4, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }),
-              let pairing, let session else { layoutMessage = "请连接 Bridge 并输入四位 ICAO"; return }
-        layoutMessage = "读取 \(id)…"
-        lookup = Task {
-            do {
-                let (data, response) = try await session.data(for: pairing.request("airports/\(id)/layout"))
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.resourceUnavailable) }
-                let result = try await Task.detached { try JSONDecoder().decode(Airport.self, from: data) }.value
-                try Task.checkCancellation()
-                airport = result
-                layoutMessage = ""
-            } catch {
-                if !Task.isCancelled { layoutMessage = "\(id) 暂无机场数据" }
             }
         }
     }

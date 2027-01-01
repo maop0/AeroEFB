@@ -4,7 +4,6 @@ import SwiftUI
 
 struct ChartFoxLibrary: View {
     let route: Plan?
-    let selectedAirport: String?
     @EnvironmentObject private var session: ChartFoxSession
     @Environment(\.webAuthenticationSession) private var web
     @AppStorage("chartfox.recent") private var recent = ""
@@ -58,8 +57,7 @@ struct ChartFoxLibrary: View {
     }
 
     private var shortcuts: [(code: String, label: String)] {
-        let flight = [(route?.origin, "出发"), (route?.destination, "到达"), (route?.alternate, "备降"),
-                      (selectedAirport, "地图")]
+        let flight = [(route?.origin, "出发"), (route?.destination, "到达"), (route?.alternate, "备降")]
         var seen = Set<String>()
         return (flight + recent.split(separator: ",").map { (String($0), "") }).compactMap { value, prefix in
             guard let code = ChartFoxSession.icao(value ?? ""), seen.insert(code).inserted else { return nil }

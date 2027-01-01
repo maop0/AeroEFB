@@ -1,9 +1,5 @@
 import Foundation
 
-struct Location: Codable {
-    let lat, lon: Double
-}
-
 struct Status: Decodable {
     let mode, state: String
     let connected: Bool
@@ -130,43 +126,6 @@ struct Plan: Codable, Equatable {
     var sourceLabel: String { endpointsOnly == true ? source + " · 仅起降点" : source }
     let waypoints: [Fix]
     let cruise, alternate, airac: String?
-}
-
-struct Airport: Codable {
-    struct Frequency: Codable { let name: String; let mhz: Double }
-    struct Feature: Codable {
-        struct Properties: Codable { let kind, name: String; let width: Double? }
-        struct Geometry: Codable {
-            enum CodingKeys: String, CodingKey { case type, coordinates }
-            let type: String
-            let coordinates: [[Double]]
-            func encode(to encoder: Encoder) throws {
-                var c = encoder.container(keyedBy: CodingKeys.self)
-                try c.encode(type, forKey: .type)
-                if type == "Point" { try c.encode(coordinates.first, forKey: .coordinates) }
-                else { try c.encode(coordinates, forKey: .coordinates) }
-            }
-            init(from decoder: Decoder) throws {
-                let c = try decoder.container(keyedBy: CodingKeys.self)
-                type = try c.decode(String.self, forKey: .type)
-                let coords = type == "Point"
-                    ? [try c.decode([Double].self, forKey: .coordinates)]
-                    : try c.decode([[Double]].self, forKey: .coordinates)
-                guard coords.count >= (type == "Point" ? 1 : 2),
-                      coords.allSatisfy({ $0.count == 2 && abs($0[0]) <= 180 && abs($0[1]) <= 90 }) else {
-                    throw DecodingError.dataCorruptedError(forKey: .coordinates, in: c,
-                                                           debugDescription: "Invalid airport coordinates")
-                }
-                coordinates = coords
-            }
-        }
-        let properties: Properties
-        let geometry: Geometry
-    }
-    let icao, name, source: String
-    let center: Location
-    let frequencies: [Frequency]
-    let features: [Feature]
 }
 
 extension Date {

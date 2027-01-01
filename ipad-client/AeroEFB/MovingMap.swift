@@ -12,7 +12,6 @@ enum MapBasemap: String {
 struct MovingMap: UIViewRepresentable {
     var frame: Telemetry?
     var plan: Plan?
-    var airport: Airport?
     @Binding var following: Bool
     var orientation: Orientation
     var basemap: MapBasemap
@@ -63,7 +62,6 @@ struct MovingMap: UIViewRepresentable {
         private var ready = false
         private var sentBasemap: MapBasemap?
         private var sentPlan: Plan?
-        private var airportID: String?
         private var trafficTime: String?
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
@@ -98,7 +96,6 @@ struct MovingMap: UIViewRepresentable {
             ready = false
             sentBasemap = nil
             sentPlan = nil
-            airportID = nil
             trafficTime = nil
             guard let page = Bundle.main.url(forResource: "ipad", withExtension: "html", subdirectory: "map") else {
                 assertionFailure("Missing bundled map")
@@ -141,7 +138,6 @@ struct MovingMap: UIViewRepresentable {
         func update(_ web: WKWebView, _ view: MovingMap) {
             current = view
             guard ready else { return }
-            let airport = view.airport.map { $0.source + $0.icao }
             let bearing: Double
             switch view.orientation {
             case .north: bearing = 0
@@ -164,11 +160,9 @@ struct MovingMap: UIViewRepresentable {
                 }
                 // Omit unchanged, potentially large arrays on telemetry updates.
                 if sentPlan != view.plan { state["plan"] = try json(view.plan) }
-                if airportID != airport { state["airport"] = try json(view.airport) }
                 if trafficTime != view.traffic?.timestamp { state["traffic"] = try json(view.traffic) }
                 sentPlan = view.plan
                 sentBasemap = view.basemap
-                airportID = airport
                 trafficTime = view.traffic?.timestamp
                 web.callAsyncJavaScript("updateMap(state)", arguments: ["state": state], in: nil, in: .page) { result in
                     if case let .failure(error) = result { print("Map update failed", error) }

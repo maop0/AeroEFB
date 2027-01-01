@@ -15,11 +15,10 @@ struct AeroEFBApp: App {
 }
 
 private enum Panel: String, CaseIterable {
-    case map = "地图", airports = "机场", charts = "航图"
+    case map = "地图", charts = "机场航图"
     var icon: String {
         switch self {
         case .map: return "map"
-        case .airports: return "airplane.departure"
         case .charts: return "doc.richtext"
         }
     }
@@ -36,7 +35,6 @@ struct FlightDeck: View {
     @State private var nearby = 0
     @State private var pairing = false
     @State private var fit = 0
-    @State private var airportCode = ""
     @State private var fullChart = false
     private var plane: Telemetry? { bridge.frame }
     private var route: Plan? { bridge.plan }
@@ -49,21 +47,15 @@ struct FlightDeck: View {
             Divider()
             GeometryReader { geo in
                 let narrow = geo.size.width < 720
-                let hasMap = panel == .map || (!narrow && !(panel == .charts && fullChart))
+                let hasMap = panel == .map || (!narrow && !fullChart)
                 HStack(spacing: 0) {
                     if !narrow { rail }
                     if hasMap { map }
-                    if panel != .map {
-                        Divider()
-                        Group {
-                            switch panel {
-                            case .airports: airports
-                            case .charts: chartPanel
-                            case .map: EmptyView()
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .frame(width: hasMap ? (panel == .charts ? geo.size.width * 0.47 : 306) : nil)
+                    if panel == .charts {
+                        if hasMap { Divider() }
+                        chartPanel
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(width: hasMap ? geo.size.width * 0.47 : nil)
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -78,9 +70,6 @@ struct FlightDeck: View {
         .background(Color(red: 0.04, green: 0.08, blue: 0.13))
         .sheet(isPresented: $pairing) { PairingView(bridge: bridge) }
         .onAppear { if bridge.pairing == nil { pairing = true } }
-        .onChange(of: bridge.airport?.icao) { _, value in
-            if value != nil { following = false; panel = .map }
-        }
     }
 
     private var header: some View {
@@ -126,7 +115,7 @@ struct FlightDeck: View {
     }
 
     private var map: some View {
-        MovingMap(frame: plane, plan: route, airport: bridge.airport, following: $following,
+        MovingMap(frame: plane, plan: route, following: $following,
                   orientation: orientation, basemap: basemap, fitRequest: fit, showTrail: trail,
                   traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby)
             .overlay(alignment: .topLeading) {
@@ -156,9 +145,6 @@ struct FlightDeck: View {
                             nearby += 1
                         }.foregroundStyle(.yellow)
                     }
-                    if let layout = bridge.airport {
-                        Button("\(layout.icao) · \(layout.source)   ×") { bridge.clearLayout() }
-                    }
                     if plane == nil { Text(bridge.status?.label ?? bridge.message).foregroundStyle(.orange) }
                 }.font(.caption).padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)).padding()
             }
@@ -179,7 +165,7 @@ struct FlightDeck: View {
                         Toggle("实际航迹", isOn: $trail)
                         Toggle("附近飞机（含 vPilot）", isOn: $showTraffic)
                     } label: { Image(systemName: "safari") }.accessibilityLabel("朝向、航迹和附近飞机")
-                    Button { bridge.clearLayout(); following = false; fit += 1 } label: {
+                    Button { following = false; fit += 1 } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                     }.disabled(route == nil).accessibilityLabel("全航路")
                     Button { following.toggle() } label: {
@@ -193,46 +179,13 @@ struct FlightDeck: View {
     private var chartPanel: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("航图").font(.headline)
+                Text(Panel.charts.rawValue).font(.headline)
                 Spacer()
                 Button(fullChart ? "分屏" : "全屏") { fullChart.toggle() }
             }.padding(.horizontal).padding(.top, 10)
-            ChartFoxLibrary(route: route, selectedAirport: bridge.airport?.icao)
+            ChartFoxLibrary(route: route)
                 .padding(12)
         }
-    }
-
-    private var airports: some View {
-        List {
-            HStack {
-                TextField("ICAO", text: $airportCode).autocorrectionDisabled().textInputAutocapitalization(.characters)
-                Button("查看布局") { loadLayout(airportCode) }
-            }
-            if let route {
-                Button("出发   \(route.origin)") { loadLayout(route.origin) }
-                if !route.destination.isEmpty {
-                    Button("到达   \(route.destination)") { loadLayout(route.destination) }
-                }
-            }
-            if !bridge.layoutMessage.isEmpty { Text(bridge.layoutMessage).foregroundStyle(.orange) }
-            if let airport = bridge.airport {
-                Section("\(airport.icao) · \(airport.source)") {
-                    if airport.source == "DEMO" {
-                        Text("在线显示 OpenStreetMap，离线使用虚构示意图").foregroundStyle(.orange)
-                    } else { Text(airport.name) }
-                    ForEach(airport.frequencies.indices, id: \.self) { i in
-                        let f = airport.frequencies[i]
-                        Text("\(f.name)   \(f.mhz, specifier: "%.3f") MHz")
-                    }
-                    Button("隐藏布局") { bridge.clearLayout() }
-                }
-            }
-        }.listStyle(.plain)
-    }
-
-    private func loadLayout(_ id: String) {
-        following = false
-        bridge.loadAirport(id)
     }
 }
 
