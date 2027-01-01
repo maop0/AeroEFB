@@ -1,5 +1,19 @@
 import Foundation
 
+struct BridgeHost: Identifiable {
+    let name: String
+    let ip: String
+    let port: Int
+    var id: String { "\(ip):\(port)" }
+
+    // Keep the original name ahead of its numbered Bonjour aliases.
+    static func unique(_ services: [String: BridgeHost]) -> [BridgeHost] {
+        var seen = Set<String>()
+        return services.values.sorted { $0.name < $1.name }
+            .filter { seen.insert($0.id).inserted }
+    }
+}
+
 struct Status: Decodable {
     let mode, state: String
     let connected: Bool

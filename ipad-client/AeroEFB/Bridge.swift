@@ -3,42 +3,38 @@ import Foundation
 import Darwin
 
 final class Discovery: NSObject, ObservableObject, NetServiceBrowserDelegate, NetServiceDelegate {
-    struct Host: Identifiable {
-        let id: String
-        let ip: String
-        let port: Int
-    }
-    @Published var hosts: [Host] = []
+    @Published private var resolved: [String: BridgeHost] = [:]
+    var hosts: [BridgeHost] { BridgeHost.unique(resolved) }
     private let browser = NetServiceBrowser()
-    private var services: [NetService] = []
+    private var services: [String: NetService] = [:]
     func start() {
         browser.delegate = self
         browser.searchForServices(ofType: "_aeroefb._tcp.", inDomain: "local.")
     }
     func stop() {
         browser.stop()
-        services.forEach { $0.stop() }
+        services.values.forEach { $0.stop() }
         services.removeAll()
-        hosts.removeAll()
+        resolved.removeAll()
     }
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
-        services.append(service)
+        services.updateValue(service, forKey: service.name)?.stop()
         service.delegate = self
         service.resolve(withTimeout: 6)
     }
     func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
-        services.removeAll { $0.name == service.name }
-        hosts.removeAll { $0.id == service.name }
+        services.removeValue(forKey: service.name)?.stop()
+        resolved.removeValue(forKey: service.name)
     }
     func netServiceDidResolveAddress(_ sender: NetService) {
+        guard services[sender.name] === sender else { return }
         for bytes in sender.addresses ?? [] where bytes.count >= MemoryLayout<sockaddr_in>.size {
             let address = bytes.withUnsafeBytes { $0.loadUnaligned(as: sockaddr_in.self) }
             guard address.sin_family == sa_family_t(AF_INET) else { continue }
             var ip = address.sin_addr
             var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
             guard inet_ntop(AF_INET, &ip, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { continue }
-            hosts.removeAll { $0.id == sender.name }
-            hosts.append(.init(id: sender.name, ip: String(cString: buffer), port: sender.port))
+            resolved[sender.name] = BridgeHost(name: sender.name, ip: String(cString: buffer), port: sender.port)
             break
         }
     }

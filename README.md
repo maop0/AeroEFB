@@ -178,6 +178,8 @@ dotnet publish windows-bridge -c Release --self-contained false -o dist/Windows
 xcodebuild -project ipad-client/AeroEFB.xcodeproj -scheme AeroEFB -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 swiftc ipad-client/AeroEFB/ChartFox.swift tests/ChartFoxTests.swift -o /tmp/AeroEFB-ChartFoxTests
 /tmp/AeroEFB-ChartFoxTests
+swiftc ipad-client/AeroEFB/Models.swift tests/DiscoveryTests.swift -o /tmp/AeroEFB-DiscoveryTests
+/tmp/AeroEFB-DiscoveryTests
 ```
 
 构建 iPad 卫星地图时，在本机 `ipad-client/Mapbox.local.xcconfig` 中填写 `MAPBOX_PUBLIC_TOKEN = pk.…`。Xcode 会将公开令牌写入应用。该配置文件由 Git 忽略。

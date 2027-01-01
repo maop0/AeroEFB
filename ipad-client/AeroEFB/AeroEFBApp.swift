@@ -451,7 +451,7 @@ private struct BridgeSettings: View {
                     }
                 }
                 ForEach(discovery.hosts) { host in
-                    Button("\(host.id)   \(host.ip)") {
+                    Button("\(host.name)   \(host.ip)") {
                         ip = host.ip
                         port = String(host.port)
                         bridge.requestAccess(Pairing(host: host.ip, port: host.port, code: ""))
