@@ -89,7 +89,7 @@ final class Bridge: ObservableObject {
             return
         }
         disconnect()
-        message = "请在 Windows 的 AeroEFB 窗口点击「允许连接」"
+        message = "正在连接电脑…"
         let client = URLSession(configuration: .ephemeral, delegate: PinnedBridge(address), delegateQueue: nil)
         session = client
         worker = Task { [weak self] in
@@ -99,7 +99,7 @@ final class Bridge: ObservableObject {
                 guard !Task.isCancelled else { return }
                 let target = Pairing(host: address.host, port: address.port, code: String(decoding: data, as: UTF8.self))
                 guard (response as? HTTPURLResponse)?.statusCode == 200, target.valid else {
-                    self?.message = "连接未获允许，请在电脑上确认后重试"
+                    self?.message = "连接失败，请检查电脑地址和客户端版本"
                     return
                 }
                 self?.connect(target)

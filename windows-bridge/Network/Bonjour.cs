@@ -17,7 +17,6 @@ static class Bonjour
     }
     delegate void Completion(uint status, nint context, nint instance);
     static readonly Completion Callback = Complete;
-    static Request request;
 
     [DllImport("dnsapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern nint DnsServiceConstructInstance(string service, string host, ref uint address, nint ipv6,
@@ -29,7 +28,7 @@ static class Bonjour
     static void Complete(uint status, nint context, nint instance)
     {
         if (status != 0) Console.Error.WriteLine($"Bonjour {status}，请在 iPad 上输入 IP。");
-        if (instance != 0 && instance != request.Instance) DnsServiceFreeInstance(instance);
+        if (instance != 0 && instance != context) DnsServiceFreeInstance(instance);
     }
 
     public static void Advertise(Options options, CancellationToken stopping)
@@ -41,12 +40,13 @@ static class Bonjour
             if (nic?.GetIPv4Properties() is not { } props) return;
             var host = Dns.GetHostName().Split('.')[0];
             var ip = BitConverter.ToUInt32(options.Lan!.GetAddressBytes());
-            request = new()
+            var request = new Request()
             {
                 Version = 1, Interface = (uint)props.Index, Callback = Marshal.GetFunctionPointerForDelegate(Callback),
                 Instance = DnsServiceConstructInstance($"AeroEFB-{host}._aeroefb._tcp.local", $"{host}.local",
                     ref ip, 0, (ushort)options.Port, 0, 0, 0, 0, 0)
             };
+            request.Context = request.Instance;
             if (request.Instance == 0 || DnsServiceRegister(ref request, 0) != Pending)
             {
                 if (request.Instance != 0) DnsServiceFreeInstance(request.Instance);

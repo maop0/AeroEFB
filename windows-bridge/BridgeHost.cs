@@ -4,7 +4,7 @@ namespace AeroEFB;
 
 static class BridgeHost
 {
-    public static WebApplication Build(Options options, Pairing? pairing)
+    public static WebApplication Build(Options options, Pairing? pairing, IPAddress[] addresses)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -12,11 +12,14 @@ static class BridgeHost
         {
             k.AddServerHeader = false;
             k.Listen(IPAddress.Loopback, options.Port);
-            if (options.Lan != null) k.Listen(options.Lan, options.Port, listen =>
+            foreach (var address in addresses)
             {
-                listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1;
-                listen.UseHttps(pairing!.Certificate);
-            });
+                k.Listen(address, options.Port, listen =>
+                {
+                    listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1;
+                    listen.UseHttps(pairing!.Certificate);
+                });
+            }
         });
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(TimeProvider.System);

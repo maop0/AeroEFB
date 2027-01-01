@@ -475,7 +475,7 @@ private struct BridgeSettings: View {
                         Pairing.forget()
                     }
                 }
-                Text("在 Windows 客户端底部选择局域网地址并应用。首次连接时，在电脑上点击「允许连接」。")
+                Text("打开 Windows 客户端，在同一局域网内点选电脑即可连接。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .textFieldStyle(.roundedBorder)

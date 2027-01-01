@@ -7,27 +7,7 @@ catch (ArgumentException error) { Console.Error.WriteLine(error.Message); return
 
 using var pairing = options.Lan is { } address ? Pairing.Load(address,
     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AeroEFB")) : null;
-if (pairing != null && !Console.IsInputRedirected)
-{
-    var gate = new SemaphoreSlim(1);
-    pairing.Approve = async (peer, token) =>
-    {
-        if (!gate.Wait(0)) return false;
-        try
-        {
-            while (Console.KeyAvailable) Console.ReadKey(true);
-            Console.WriteLine($"允许 {peer} 连接？30 秒内按 Y 同意，其他键拒绝。");
-            while (!token.IsCancellationRequested)
-            {
-                if (Console.KeyAvailable) return Console.ReadKey(true).Key == ConsoleKey.Y;
-                await Task.Delay(100);
-            }
-            return false;
-        }
-        finally { gate.Release(); }
-    };
-}
-var app = BridgeHost.Build(options, pairing);
+var app = BridgeHost.Build(options, pairing, options.Lan is null ? [] : [options.Lan]);
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     Console.WriteLine($"AeroEFB   {(options.Demo ? "DEMO × accelerated" : "MSFS 2024")}   仅供模拟飞行使用");

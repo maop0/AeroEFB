@@ -57,13 +57,10 @@ static class SecureStream
         });
         http.DefaultRequestHeaders.Add("X-AeroEFB", "connect");
         var endpoint = app.Urls.Single() + "/api/v1/connect";
-        pairing.Approve = (_, _) => Task.FromResult(false);
-        using var denied = await http.PostAsync(endpoint, null, timeout.Token);
-        if (denied.StatusCode != HttpStatusCode.Forbidden) throw new Exception("Expected refusal");
-        pairing.Approve = (peer, _) => Task.FromResult(peer.Equals(IPAddress.Parse("192.168.0.22")));
-        using var approved = await http.PostAsync(endpoint, null, timeout.Token);
-        if (await approved.Content.ReadAsStringAsync() != pairing.Code) throw new Exception("Approval failed");
-        pairing.Approve = null;
+        using var invalid = await http.GetAsync(endpoint, timeout.Token);
+        if (invalid.StatusCode != HttpStatusCode.Unauthorized) throw new Exception("Expected POST only");
+        using var response = await http.PostAsync(endpoint, null, timeout.Token);
+        if (await response.Content.ReadAsStringAsync() != pairing.Code) throw new Exception("Automatic connection failed");
         await Connect(pairing.Code[..16] + "INVALID");
         await Connect(pairing.Code);
         await app.StopAsync(timeout.Token);

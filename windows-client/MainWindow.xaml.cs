@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.IO;
-using System.Net;
 using System.Net.NetworkInformation;
 using System.Windows;
 using Microsoft.AspNetCore.Builder;
@@ -25,13 +24,6 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Network.Items.Add("关闭（仅本机）");
-        foreach (var ip in NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up)
-            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-            .Select(a => a.Address).Where(Options.Private).Distinct())
-            Network.Items.Add(ip);
-        Network.SelectedIndex = 0;
         Panel.NavigationCompleted += (_, e) =>
         {
             if (closing || active == null || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
@@ -48,7 +40,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "请输入 1 到 65535 之间的端口号。", Title);
             return;
         }
-        var options = new Options(Mode.SelectedIndex == 1, port, Network.SelectedItem as IPAddress);
+        var options = new Options(Mode.SelectedIndex == 1, port);
         busy = true;
         Controls.IsEnabled = false;
         Panel.Visibility = Visibility.Hidden;
@@ -62,18 +54,17 @@ public partial class MainWindow : Window
                 await Panel.EnsureCoreWebView2Async(environment);
             }
             if (closing) return;
-            if (options.Lan != null)
-            {
-                pairing = Pairing.Load(options.Lan, Folder);
-                pairing.Approve = (peer, token) => Dispatcher.InvokeAsync(() => Confirm(peer, token)).Task.Unwrap();
-            }
-            bridge = BridgeHost.Build(options, pairing);
+            var addresses = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Where(a => a.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred)
+                .Select(a => a.Address).Where(Options.Private).Distinct().ToArray();
+            if (addresses.Length > 0) pairing = Pairing.Load(addresses[0], Folder);
+            bridge = BridgeHost.Build(options, pairing, addresses);
             await bridge.StartAsync();
             active = options;
-            if (pairing != null)
-            {
-                Bonjour.Advertise(options, bridge.Lifetime.ApplicationStopping);
-            }
+            foreach (var address in addresses)
+                Bonjour.Advertise(options with { Lan = address }, bridge.Lifetime.ApplicationStopping);
             Panel.CoreWebView2!.Navigate($"http://127.0.0.1:{port}/");
         }
         catch (Exception error)
@@ -94,27 +85,6 @@ public partial class MainWindow : Window
             if (closing) Close();
         }
     }
-
-    TaskCompletionSource<bool>? pending;
-
-    async Task<bool> Confirm(IPAddress peer, CancellationToken token)
-    {
-        if (closing || busy || pending != null || token.IsCancellationRequested) return false;
-        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pending = decision;
-        RequestText.Text = $"允许 {peer} 读取飞行数据并记住这台电脑吗？";
-        RequestBar.Visibility = Visibility.Visible;
-        using var registration = token.Register(() => decision.TrySetResult(false));
-        try { return await decision.Task; }
-        finally
-        {
-            pending = null;
-            RequestBar.Visibility = Visibility.Collapsed;
-        }
-    }
-
-    void Allow(object sender, RoutedEventArgs e) => pending?.TrySetResult(true);
-    void Deny(object sender, RoutedEventArgs e) => pending?.TrySetResult(false);
 
     async Task StopBridge()
     {

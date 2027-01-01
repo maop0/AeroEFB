@@ -6,7 +6,7 @@
 
 在桌面版发布目录双击 **AeroEFB.exe**，窗口会直接显示地图和仪表。默认连接 MSFS 2024，进入驾驶舱后即可查看实时数据。想先体验时，在窗口底部选择「演示航班」，点击「应用并连接」。关闭窗口会停止内置 Bridge。
 
-连接 iPad 时，在「iPad 连接」中选择与 iPad 同一局域网的电脑 IPv4，点击「应用并连接」，在 iPad 点选这台电脑，然后在 Windows 窗口底部核对请求来源并点「允许连接」。默认仅本机访问。若已有 Bridge 占用 8380，可在底部改用 8381，iPad 端口也要对应修改。
+桌面版启动时自动监听所有可用私网 IPv4，在 iPad 点选电脑即可连接。能访问服务的局域网设备均可自动获取飞行数据。若已有 Bridge 占用 8380，可在底部改用 8381，iPad 端口也要对应修改。
 
 桌面版需要 Windows x64、Microsoft Edge WebView2 运行时，以及 .NET 10 SDK 或同时安装 .NET 10 桌面运行时和 ASP.NET Core 10 运行时。从仓库根目录运行 `dotnet publish windows-client -c Release -o dist/Windows-Desktop` 可生成桌面版。复制时请保留整个发布目录。
 
@@ -32,9 +32,9 @@ dotnet run --project windows-bridge -- --demo --open
 
 ## 连接 iPad
 
-1. 在 Windows 上用 `ipconfig` 找到连接 iPad 所在 Wi-Fi 或以太网的 IPv4。把下面示例中的 `192.168.1.100` 换成本机地址。局域网监听需要显式指定，程序不修改防火墙。
+1. 打开 Windows 桌面客户端。使用控制台版时，通过下方示例的 `--lan` 指定电脑私网 IPv4。程序不修改防火墙。
 2. 在 Mac 保留仓库目录结构，iPad 工程会从同级的 `windows-bridge/wwwroot` 打包 `map` 目录和 `land.json`。用 Xcode 打开 `ipad-client/AeroEFB.xcodeproj`，选择 AeroEFB 目标、自己的签名团队、可用的 Bundle Identifier 和 iPadOS 17 或更新版本的 iPad。运行工程并允许访问本地网络。
-3. 未配对时会自动进入「设置」页面。也可点击右上角连接状态或左下角齿轮进入。在 Windows Bridge 区域选择发现的电脑或手动输入 IP 和端口，首次连接在 Windows 上确认（桌面版点击「允许连接」，控制台版按 Y）。连接成功后从左侧栏切换到地图或机场航图。重新打开应用时会从钥匙串取回配对信息。若网络隔离或 Bonjour 不可用，尝试手动输入 IP。若 IP 改变，重新指定新地址并重启 Bridge。
+3. 未配对时会自动进入「设置」页面。也可点击右上角连接状态或左下角齿轮进入。在 Windows Bridge 区域选择发现的电脑或手动输入 IP 和端口。连接成功后从左侧栏切换到地图或机场航图。重新打开应用时会从钥匙串取回配对信息。若网络隔离或 Bonjour 不可用，尝试手动输入 IP。若 IP 改变，重新指定新地址并重启 Bridge。
 4. 在「设置」中可切换底图、地图朝向、实际航迹和附近飞机，也可隐藏仪表栏或选择海拔高度（MSL）与指示高度（IND）。这些偏好会自动保存，与地图快捷菜单和仪表栏的高度按钮同步。通过左侧栏在地图、机场航图与设置之间切换。
 5. 使用已信任的专用局域网。Windows 防火墙只需允许本地子网访问专用网络上的 Bridge TCP 端口。不要做公网端口转发。Bonjour 发现依赖组播和 Windows DNS 服务。
 
@@ -45,7 +45,7 @@ dotnet run --project windows-bridge -- --demo --lan 192.168.1.100 --open
 .\AeroEFB.Bridge.exe --demo --lan 192.168.1.100 --open
 ```
 
-局域网使用 HTTPS/WSS，限定私网 IPv4。本机 HTTP 监听在 127.0.0.1，供同机程序和浏览器读取。首次允许连接后，iPad 自动接收并保存凭证，其中包含证书 SHA-256 指纹的前 16 个十六进制字符和 24 个十六进制字符的随机访问令牌。Windows 在用户配置目录 `%LOCALAPPDATA%\AeroEFB` 下保存 `bridge.pfx` 和 `pairing.txt`，依赖当前用户目录权限。请勿分享这两个文件或凭证。当前版本所有 iPad 共用同一密钥，尚不支持按设备撤销。需要重置时先停止 Bridge，将这两个文件移出目录妥善保管，重启并在 iPad 重新配对。
+局域网使用 HTTPS/WSS，限定私网 IPv4。本机 HTTP 监听在 127.0.0.1，供同机程序和浏览器读取。首次连接时，iPad 自动接收并保存凭证，其中包含证书 SHA-256 指纹的前 16 个十六进制字符和 24 个十六进制字符的随机访问令牌。Windows 在用户配置目录 `%LOCALAPPDATA%\AeroEFB` 下保存 `bridge.pfx` 和 `pairing.txt`，依赖当前用户目录权限。请勿分享这两个文件或凭证。当前版本所有 iPad 共用同一密钥，尚不支持按设备撤销。需要重置时先停止 Bridge，将这两个文件移出目录妥善保管，重启并在 iPad 重新配对。
 
 ## 连接 MSFS 2024
 

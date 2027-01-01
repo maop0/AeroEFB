@@ -30,15 +30,9 @@ static class Access
                 return;
             }
             else if (req.Path == "/api/v1/connect" && HttpMethods.IsPost(req.Method)
-                && !req.Headers.ContainsKey("Origin") && req.Headers["X-AeroEFB"] == "connect"
-                && pairing.Approve is { } approve)
+                && !req.Headers.ContainsKey("Origin") && req.Headers["X-AeroEFB"] == "connect")
             {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted,
-                    app.Lifetime.ApplicationStopping);
-                timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                if (await approve(peer, timeout.Token) && !timeout.IsCancellationRequested)
-                    await ctx.Response.WriteAsync(pairing.Code, timeout.Token);
-                else ctx.Response.StatusCode = 403;
+                await ctx.Response.WriteAsync(pairing.Code, ctx.RequestAborted);
                 return;
             }
             else if (!pairing.Matches(req.Headers.Authorization.ToString()))
