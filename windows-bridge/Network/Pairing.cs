@@ -8,6 +8,7 @@ namespace AeroEFB;
 sealed class Pairing(X509Certificate2 certificate, string token) : IDisposable
 {
     public X509Certificate2 Certificate => certificate;
+    public Func<IPAddress, CancellationToken, Task<bool>>? Approve { get; set; }
     public string Code => certificate.GetCertHashString(HashAlgorithmName.SHA256)[..16] + token;
     public bool Matches(string header) => CryptographicOperations.FixedTimeEquals(
         Encoding.UTF8.GetBytes("Bearer " + token), Encoding.UTF8.GetBytes(header));

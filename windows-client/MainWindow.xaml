@@ -34,8 +34,6 @@
     <DockPanel>
         <Border DockPanel.Dock="Bottom" BorderBrush="#25374A" BorderThickness="0,1,0,0" Padding="18,12">
             <DockPanel x:Name="Controls" Height="32" LastChildFill="False">
-                <Button DockPanel.Dock="Right" x:Name="Pair" Content="查看配对码" Click="ShowPairing"
-                        Background="#25374A" Foreground="#E8F2F9" Visibility="Collapsed"/>
                 <TextBlock Text="数据源"/>
                 <ComboBox x:Name="Mode" SelectedIndex="0" Width="120" Margin="8,0,20,0" VerticalContentAlignment="Center">
                     <ComboBoxItem Content="MSFS 2024"/>
@@ -49,6 +47,12 @@
                 <Button Content="应用并连接" Click="StartPanel"/>
             </DockPanel>
         </Border>
+        <StackPanel x:Name="RequestBar" DockPanel.Dock="Bottom" Orientation="Horizontal"
+                    Margin="18,10" Height="34" Visibility="Collapsed">
+            <TextBlock x:Name="RequestText" Margin="0,0,18,0"/>
+            <Button Content="允许连接" Click="Allow"/>
+            <Button Content="拒绝" Click="Deny" Background="#25374A" Foreground="White" Margin="10,0"/>
+        </StackPanel>
         <Grid>
             <TextBlock x:Name="Message" HorizontalAlignment="Center" FontSize="18" Margin="32" TextWrapping="Wrap"/>
             <web:WebView2 x:Name="Panel" Visibility="Hidden" DefaultBackgroundColor="#0A131F"/>

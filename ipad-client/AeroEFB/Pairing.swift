@@ -8,10 +8,14 @@ struct Pairing: Codable {
     let code: String
 
     var valid: Bool {
+        validAddress && code.count == 40 && code.allSatisfy { $0.isHexDigit && $0.isASCII }
+    }
+
+    var validAddress: Bool {
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         let ip = parts.compactMap { UInt8($0) }
         guard ip.count == 4, ip.map({ String($0) }).joined(separator: ".") == host,
-              (1...65535).contains(port), code.count == 40, code.allSatisfy({ $0.isHexDigit && $0.isASCII }) else {
+              (1...65535).contains(port) else {
             return false
         }
         return ip[0] == 10 || (ip[0] == 192 && ip[1] == 168) || (ip[0] == 172 && (16...31).contains(ip[1]))
@@ -21,7 +25,14 @@ struct Pairing: Codable {
         let scheme = socket ? "wss" : "https"
         let url = URL(string: "\(scheme)://\(host):\(port)/api/v1/\(path)")!
         var req = URLRequest(url: url, timeoutInterval: 15)
-        req.setValue("Bearer " + String(code.dropFirst(16)), forHTTPHeaderField: "Authorization")
+        if code.isEmpty {
+            precondition(path == "connect" && !socket)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 35
+            req.setValue("connect", forHTTPHeaderField: "X-AeroEFB")
+        } else {
+            req.setValue("Bearer " + String(code.dropFirst(16)), forHTTPHeaderField: "Authorization")
+        }
         return req
     }
 
@@ -69,7 +80,7 @@ final class PinnedBridge: NSObject, URLSessionTaskDelegate {
         }
         let digest = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
         let pin = digest.prefix(8).map { String(format: "%02X", $0) }.joined()
-        guard pairing.code.hasPrefix(pin) else {
+        guard pairing.code.isEmpty || pairing.code.hasPrefix(pin) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }

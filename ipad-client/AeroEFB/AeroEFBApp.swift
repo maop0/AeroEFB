@@ -432,10 +432,9 @@ private struct BridgeSettings: View {
     @StateObject private var discovery = Discovery()
     @State private var ip = ""
     @State private var port = "8380"
-    @State private var code = ""
     private var destination: Pairing {
         Pairing(host: ip.trimmingCharacters(in: .whitespacesAndNewlines), port: Int(port) ?? 0,
-                code: code.filter { !$0.isWhitespace }.uppercased())
+                code: "")
     }
 
     var body: some View {
@@ -452,7 +451,11 @@ private struct BridgeSettings: View {
                     }
                 }
                 ForEach(discovery.hosts) { host in
-                    Button("\(host.id)   \(host.ip)") { ip = host.ip; port = String(host.port) }
+                    Button("\(host.id)   \(host.ip)") {
+                        ip = host.ip
+                        port = String(host.port)
+                        bridge.requestAccess(Pairing(host: host.ip, port: host.port, code: ""))
+                    }
                 }
                 Divider()
                 LabeledContent("IP 地址") {
@@ -461,23 +464,18 @@ private struct BridgeSettings: View {
                 LabeledContent("端口") {
                     TextField("端口", text: $port).keyboardType(.numberPad)
                 }
-                LabeledContent("配对码") {
-                    SecureField("控制台显示的 40 位配对码", text: $code)
-                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                }
-                Button { bridge.connect(destination) } label: {
+                Button { bridge.requestAccess(destination) } label: {
                     Text("连接并记住此电脑").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).disabled(!destination.valid)
-                if bridge.saveFailed { Text("未能保存配对码").foregroundStyle(.orange) }
+                .buttonStyle(.borderedProminent).disabled(!destination.validAddress)
+                if bridge.saveFailed { Text("未能保存连接信息").foregroundStyle(.orange) }
                 if bridge.pairing != nil {
                     Button("断开并忘记电脑", role: .destructive) {
                         bridge.disconnect()
                         Pairing.forget()
-                        code = ""
                     }
                 }
-                Text("在 Windows 上用 --lan 和电脑的私网 IPv4 地址启动 Bridge，并允许本地网络访问。仅供模拟飞行。")
+                Text("在 Windows 客户端底部选择局域网地址并应用。首次连接时，在电脑上点击「允许连接」。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .textFieldStyle(.roundedBorder)
@@ -489,7 +487,6 @@ private struct BridgeSettings: View {
             if let previous = bridge.pairing {
                 ip = previous.host
                 port = String(previous.port)
-                code = previous.code
             }
             discovery.start()
         }

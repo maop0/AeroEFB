@@ -24,8 +24,24 @@ static class Access
                     return;
                 }
             }
-            else if (pairing == null || ctx.Connection.RemoteIpAddress is not { } peer || !Options.Private(peer)
-                || !pairing.Matches(req.Headers.Authorization.ToString()))
+            else if (pairing == null || ctx.Connection.RemoteIpAddress is not { } peer || !Options.Private(peer))
+            {
+                ctx.Response.StatusCode = 401;
+                return;
+            }
+            else if (req.Path == "/api/v1/connect" && HttpMethods.IsPost(req.Method)
+                && !req.Headers.ContainsKey("Origin") && req.Headers["X-AeroEFB"] == "connect"
+                && pairing.Approve is { } approve)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted,
+                    app.Lifetime.ApplicationStopping);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                if (await approve(peer, timeout.Token) && !timeout.IsCancellationRequested)
+                    await ctx.Response.WriteAsync(pairing.Code, timeout.Token);
+                else ctx.Response.StatusCode = 403;
+                return;
+            }
+            else if (!pairing.Matches(req.Headers.Authorization.ToString()))
             {
                 ctx.Response.StatusCode = 401;
                 return;

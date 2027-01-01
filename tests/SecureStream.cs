@@ -50,6 +50,20 @@ static class SecureStream
             if (doc.RootElement.GetProperty("type").GetString() != "status") throw new Exception("Missing greeting");
             await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "", timeout.Token);
         }
+        using var http = new HttpClient(new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+                cert?.Thumbprint == pairing.Certificate.Thumbprint
+        });
+        http.DefaultRequestHeaders.Add("X-AeroEFB", "connect");
+        var endpoint = app.Urls.Single() + "/api/v1/connect";
+        pairing.Approve = (_, _) => Task.FromResult(false);
+        using var denied = await http.PostAsync(endpoint, null, timeout.Token);
+        if (denied.StatusCode != HttpStatusCode.Forbidden) throw new Exception("Expected refusal");
+        pairing.Approve = (peer, _) => Task.FromResult(peer.Equals(IPAddress.Parse("192.168.0.22")));
+        using var approved = await http.PostAsync(endpoint, null, timeout.Token);
+        if (await approved.Content.ReadAsStringAsync() != pairing.Code) throw new Exception("Approval failed");
+        pairing.Approve = null;
         await Connect(pairing.Code[..16] + "INVALID");
         await Connect(pairing.Code);
         await app.StopAsync(timeout.Token);

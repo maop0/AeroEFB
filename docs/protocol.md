@@ -1,6 +1,6 @@
 # AeroEFB v1
 
-只读接口。默认端口 8380，服务类型 `_aeroefb._tcp.local.`。局域网 REST 请求使用 HTTPS，WebSocket 使用 WSS。原生客户端核对配对码中记录的证书指纹前缀，并在请求头携带 `Authorization: Bearer <令牌>`。发现信息不包含凭证。不要把凭证放进 URL。
+首次连接在可信私网通过 HTTPS POST /api/v1/connect 请求授权，携带 X-AeroEFB: connect，不带 Origin。电脑允许后返回纯文本凭证，拒绝或等待超过 30 秒返回 403。首次连接依赖用户核对请求来源，后续连接使用保存的证书指纹。其余接口只读。默认端口 8380，服务类型 `_aeroefb._tcp.local.`。局域网 REST 请求使用 HTTPS，WebSocket 使用 WSS。原生客户端核对凭证中记录的证书指纹前缀，并在请求头携带 `Authorization: Bearer <令牌>`。发现信息不包含凭证。不要把凭证放进 URL。
 
 | 路径 | 行为 |
 |---|---|

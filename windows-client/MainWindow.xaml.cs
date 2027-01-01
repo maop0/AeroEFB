@@ -51,7 +51,6 @@ public partial class MainWindow : Window
         var options = new Options(Mode.SelectedIndex == 1, port, Network.SelectedItem as IPAddress);
         busy = true;
         Controls.IsEnabled = false;
-        Pair.Visibility = Visibility.Collapsed;
         Panel.Visibility = Visibility.Hidden;
         Message.Text = "正在启动 AeroEFB…";
         try
@@ -63,14 +62,17 @@ public partial class MainWindow : Window
                 await Panel.EnsureCoreWebView2Async(environment);
             }
             if (closing) return;
-            if (options.Lan != null) pairing = Pairing.Load(options.Lan, Folder);
+            if (options.Lan != null)
+            {
+                pairing = Pairing.Load(options.Lan, Folder);
+                pairing.Approve = (peer, token) => Dispatcher.InvokeAsync(() => Confirm(peer, token)).Task.Unwrap();
+            }
             bridge = BridgeHost.Build(options, pairing);
             await bridge.StartAsync();
             active = options;
             if (pairing != null)
             {
                 Bonjour.Advertise(options, bridge.Lifetime.ApplicationStopping);
-                Pair.Visibility = Visibility.Visible;
             }
             Panel.CoreWebView2!.Navigate($"http://127.0.0.1:{port}/");
         }
@@ -93,11 +95,26 @@ public partial class MainWindow : Window
         }
     }
 
-    void ShowPairing(object sender, RoutedEventArgs e)
+    TaskCompletionSource<bool>? pending;
+
+    async Task<bool> Confirm(IPAddress peer, CancellationToken token)
     {
-        if (active != null && pairing != null)
-            MessageBox.Show(this, $"在同一局域网的 iPad 上连接 {active.Lan}:{active.Port}\n\n配对码（请勿分享）\n{pairing.Code}", "iPad 配对");
+        if (closing || busy || pending != null || token.IsCancellationRequested) return false;
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        pending = decision;
+        RequestText.Text = $"允许 {peer} 读取飞行数据并记住这台电脑吗？";
+        RequestBar.Visibility = Visibility.Visible;
+        using var registration = token.Register(() => decision.TrySetResult(false));
+        try { return await decision.Task; }
+        finally
+        {
+            pending = null;
+            RequestBar.Visibility = Visibility.Collapsed;
+        }
     }
+
+    void Allow(object sender, RoutedEventArgs e) => pending?.TrySetResult(true);
+    void Deny(object sender, RoutedEventArgs e) => pending?.TrySetResult(false);
 
     async Task StopBridge()
     {

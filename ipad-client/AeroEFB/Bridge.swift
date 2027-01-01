@@ -82,6 +82,33 @@ final class Bridge: ObservableObject {
         plan = nil
     }
 
+    func requestAccess(_ address: Pairing) {
+        guard address.validAddress, address.code.isEmpty else { return }
+        if let saved = Pairing.saved(), saved.host == address.host, saved.port == address.port {
+            connect(saved)
+            return
+        }
+        disconnect()
+        message = "请在 Windows 的 AeroEFB 窗口点击「允许连接」"
+        let client = URLSession(configuration: .ephemeral, delegate: PinnedBridge(address), delegateQueue: nil)
+        session = client
+        worker = Task { [weak self] in
+            defer { client.finishTasksAndInvalidate() }
+            do {
+                let (data, response) = try await client.data(for: address.request("connect"))
+                guard !Task.isCancelled else { return }
+                let target = Pairing(host: address.host, port: address.port, code: String(decoding: data, as: UTF8.self))
+                guard (response as? HTTPURLResponse)?.statusCode == 200, target.valid else {
+                    self?.message = "连接未获允许，请在电脑上确认后重试"
+                    return
+                }
+                self?.connect(target)
+            } catch {
+                if !Task.isCancelled { self?.message = "连接超时或电脑不可用，请检查局域网设置" }
+            }
+        }
+    }
+
     func connect(_ destination: Pairing) {
         guard destination.valid else { return }
         disconnect()
@@ -140,7 +167,7 @@ final class Bridge: ObservableObject {
                 } catch {
                     if !Task.isCancelled {
                         self.reset()
-                        self.message = stored ? "通信中断，正在重连" : "未连接，请核对 IP 和配对码"
+                        self.message = stored ? "通信中断，正在重连" : "未连接，请检查地址，或忘记电脑后重新连接"
                     }
                 }
                 watchdog.cancel()
