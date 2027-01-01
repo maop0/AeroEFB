@@ -182,6 +182,19 @@ swiftc ipad-client/AeroEFB/Models.swift tests/DiscoveryTests.swift -o /tmp/AeroE
 /tmp/AeroEFB-DiscoveryTests
 ```
 
+### 从 Mac 联调 iPad 与 Windows Bridge
+
+在 MSFS 中载入有航路的航班，保持飞行计划不变。把示例 IP 和端口换成 iPad 设置中连接的电脑地址。测试程序复用 iPad 的配对、证书校验和数据模型，凭证只在本次进程中使用。
+
+```sh
+swiftc ipad-client/AeroEFB/Models.swift ipad-client/AeroEFB/Pairing.swift tests/iPadLive.swift -o /tmp/AeroEFB-iPadLive
+/tmp/AeroEFB-iPadLive 192.168.1.100 8380
+```
+
+脚本要求真实 MSFS 模式，比较 HTTPS 和 WSS 返回的航路，并在 5 秒内检查状态心跳、遥测序号和交通扫描。航路来源为 `MSFS AVIONICS` 时，还会核对原始应答的起降机场与航点顺序。终端中的呼号、位置、高度和航向可与 iPad 对照。
+
+在 iPad 上点「附近飞机」进入近场，切换「机头向上」，拖动地图退出跟随，再点「全航路」检查边缘航点。测试跑道位置时，可从 ZLXY 23R 开始飞行，停在跑道上，对照 Windows 网页的「机场图」和 iPad 近场图。当前 iPad 使用 OpenStreetMap 机场要素，未叠加模拟器机场布局。实测在该机场，即使模拟器内飞机位于跑道中心线上，iPad 也可能显示在跑道外。
+
 构建 iPad 卫星地图时，在本机 `ipad-client/Mapbox.local.xcconfig` 中填写 `MAPBOX_PUBLIC_TOKEN = pk.…`。Xcode 会将公开令牌写入应用。该配置文件由 Git 忽略。
 
 联调时先使用演示模式检查配对、重连和航图，再切换真实模式。检查退出模拟器后仪表清空、接收恢复后数据更新、VHHH/RJAA 机场几何与地景对应、A330 修改航路前后 PLN 与驾驶舱差异。仅凭样例测试无法验证 SDK 二进制兼容性、Bonjour 实际发现或 iPad 手写体验。
