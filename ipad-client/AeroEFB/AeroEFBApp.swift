@@ -45,10 +45,6 @@ struct FlightDeck: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if showInstruments {
-                Instruments(frame: plane, indicated: $indicated)
-                Divider()
-            }
             HStack(spacing: 0) {
                 rail
                 Divider()
@@ -83,7 +79,12 @@ struct FlightDeck: View {
                 Text("仅供模拟飞行").font(.caption2).foregroundStyle(.secondary)
             }
             if bridge.status?.mode == "demo" { Text("DEMO · 加速").foregroundStyle(.orange).font(.caption.bold()) }
-            Spacer(minLength: 0)
+            if showInstruments {
+                Instruments(frame: plane, indicated: $indicated)
+                    .frame(minWidth: 96, maxWidth: .infinity)
+            } else {
+                Spacer(minLength: 0)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) {
                     Text(plane?.aircraft.title ?? "")
@@ -200,35 +201,42 @@ private struct Instruments: View {
     @Binding var indicated: Bool
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                item("IAS", frame?.speed.iasKt, "kt")
-                item("TAS", frame?.speed.tasKt, "kt")
-                item("GS", frame?.speed.gsKt, "kt")
-                Button { indicated.toggle() } label: {
-                    item(indicated ? "ALT IND" : "ALT MSL",
-                         indicated ? frame?.position.indicatedFt : frame?.position.altitudeFt, "ft")
-                }.buttonStyle(.plain)
-                item("VS", frame?.speed.verticalFpm, "fpm")
-                item("HDG", frame?.attitude.headingMagnetic, "°M")
-                item("MACH", frame?.speed.mach, "", "%.2f")
-                item("TRK", frame?.attitude.trackTrue, "°T")
-                item("WIND", frame?.environment.windSpeedKt, "kt")
-                item("WDIR", frame?.environment.windDirection, "°T")
-                item("OAT", frame?.environment.temperatureC, "°C")
-                item("AGL", frame?.position.aglFt, "ft")
+        ViewThatFits(in: .horizontal) {
+            readings
+            ScrollView(.horizontal, showsIndicators: false) {
+                readings
             }
         }
+    }
+
+    private var readings: some View {
+        HStack(spacing: 10) {
+            item("IAS", frame?.speed.iasKt, "kt")
+            item("TAS", frame?.speed.tasKt, "kt")
+            item("GS", frame?.speed.gsKt, "kt")
+            Button { indicated.toggle() } label: {
+                item(indicated ? "ALT IND" : "ALT MSL",
+                     indicated ? frame?.position.indicatedFt : frame?.position.altitudeFt, "ft")
+            }.buttonStyle(.plain)
+            item("VS", frame?.speed.verticalFpm, "fpm")
+            item("HDG", frame?.attitude.headingMagnetic, "°M")
+            item("MACH", frame?.speed.mach, "", "%.2f")
+            item("TRK", frame?.attitude.trackTrue, "°T")
+            item("WIND", frame?.environment.windSpeedKt, "kt")
+            item("WDIR", frame?.environment.windDirection, "°T")
+            item("OAT", frame?.environment.temperatureC, "°C")
+            item("AGL", frame?.position.aglFt, "ft")
+        }.fixedSize(horizontal: true, vertical: false)
     }
 
     private func item(_ title: String, _ value: Double?, _ unit: String, _ format: String = "%.0f") -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption2.bold()).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value.map { String(format: format, $0) } ?? "—").font(.title3.bold()).monospacedDigit()
-                Text(unit).font(.caption2).foregroundStyle(.secondary)
+                Text(value.map { String(format: format, $0) } ?? "—").font(.subheadline.bold()).monospacedDigit()
+                if !unit.isEmpty { Text(unit).font(.caption2).foregroundStyle(.secondary) }
             }
-        }.frame(minWidth: 84, alignment: .leading).padding(10)
+        }
     }
 }
 
