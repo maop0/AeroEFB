@@ -3,6 +3,17 @@ import PDFKit
 import SwiftUI
 
 struct ChartFoxLibrary: View {
+    private enum ProcedurePage {
+        case runways(Int)
+        case charts(Int, String?)
+
+        var groupID: Int {
+            switch self {
+            case .runways(let groupID), .charts(let groupID, _): groupID
+            }
+        }
+    }
+
     let route: Plan?
     @EnvironmentObject private var session: ChartFoxSession
     @Environment(\.webAuthenticationSession) private var web
@@ -12,6 +23,7 @@ struct ChartFoxLibrary: View {
     @State private var search = ""
     @State private var groups: [FoxGroup] = []
     @State private var expanded: Set<Int> = []
+    @State private var procedurePage: ProcedurePage?
     @State private var selected: FoxChart?
     @State private var request = UUID()
     @State private var reload = false
@@ -32,9 +44,9 @@ struct ChartFoxLibrary: View {
                 }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(loggingIn)
                 Spacer()
             } else if let selected {
-                FoxReader(airport: airport, chart: selected) { self.selected = nil }
+                FoxReader(airport: airport, chart: selected, backTitle: readerBackTitle) { self.selected = nil }
             } else {
-                browser.task(id: request) { await load() }
+                browser
             }
             if let message { Text(message).font(.caption).foregroundStyle(.orange) }
             HStack {
@@ -44,9 +56,13 @@ struct ChartFoxLibrary: View {
                 Link("隐私政策", destination: URL(string: "https://chartfox.org/legal/privacy")!)
             }.font(.caption)
         }
+        .task(id: request) { await load() }
         .onChange(of: session.connected) { _, connected in
-            if !connected {
+            if connected {
+                request = UUID()
+            } else {
                 groups = []
+                procedurePage = nil
                 selected = nil
                 airport = ""
                 recent = ""
@@ -113,50 +129,125 @@ struct ChartFoxLibrary: View {
                 } else {
                     TextField("搜索图名、编号、跑道或分类", text: $search)
                         .autocorrectionDisabled().textFieldStyle(.roundedBorder)
-                    groupList
+                    catalog
                 }
             }
         }
     }
 
-    private var groupList: some View {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        let filtered = groups.compactMap { group -> FoxGroup? in
-            if query.isEmpty || group.title.localizedCaseInsensitiveContains(query) { return group }
-            let charts = group.charts.filter {
-                $0.title.localizedCaseInsensitiveContains(query) || $0.runways.localizedCaseInsensitiveContains(query)
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var readerBackTitle: String {
+        if case .charts(_, let runway) = procedurePage { return FoxRunwayGroup.title(for: runway) }
+        return airport
+    }
+
+    private var catalog: some View {
+        Group {
+            if let page = procedurePage, let group = groups.first(where: { $0.id == page.groupID }) {
+                procedureCatalog(group, page: page)
+            } else {
+                groupList
             }
+        }.listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
+    }
+
+    private func matchingCharts(_ charts: [FoxChart], category: String) -> [FoxChart] {
+        let query = self.query
+        if query.isEmpty || category.localizedCaseInsensitiveContains(query) { return charts }
+        return charts.filter { chart in
+            chart.title.localizedCaseInsensitiveContains(query) || chart.runways.localizedCaseInsensitiveContains(query) ||
+                chart.runwayDesignators.contains { FoxRunwayGroup.title(for: $0).localizedCaseInsensitiveContains(query) }
+        }
+    }
+
+    private var groupList: some View {
+        let filtered = groups.compactMap { group -> FoxGroup? in
+            let charts = matchingCharts(group.charts, category: group.title)
             return charts.isEmpty ? nil : FoxGroup(id: group.id, title: group.title, charts: charts)
         }
         return List(filtered) { group in
-            DisclosureGroup(isExpanded: Binding(get: {
-                !query.isEmpty || expanded.contains(group.id)
-            }, set: { open in
-                if open { expanded.insert(group.id) } else { expanded.remove(group.id) }
-            })) {
-                ForEach(group.charts) { chart in
-                    Button { selected = chart } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(chart.title).multilineTextAlignment(.leading)
-                                if !chart.runways.isEmpty {
-                                    Text("RWY  " + chart.runways).font(.caption.monospaced()).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption)
-                        }.contentShape(Rectangle())
+            Group {
+                if group.isRunwayProcedure {
+                    Button {
+                        procedurePage = .runways(group.id)
+                    } label: {
+                        countedRow(group.title, count: group.charts.count, opensPage: true)
                     }.buttonStyle(.plain)
-                }
-            } label: {
-                HStack {
-                    Text(group.title).font(.headline)
-                    Spacer()
-                    Text("\(group.charts.count)").monospacedDigit().foregroundStyle(.secondary)
+                } else {
+                    DisclosureGroup(isExpanded: Binding(get: {
+                        !query.isEmpty || expanded.contains(group.id)
+                    }, set: { open in
+                        if open { expanded.insert(group.id) } else { expanded.remove(group.id) }
+                    })) {
+                        ForEach(group.charts, content: chartRow)
+                    } label: {
+                        countedRow(group.title, count: group.charts.count)
+                    }
                 }
             }.listRowBackground(Color.white.opacity(0.045))
-        }.listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
-            .overlay { if filtered.isEmpty { ContentUnavailableView.search(text: query) } }
+        }.overlay { if filtered.isEmpty { ContentUnavailableView.search(text: query) } }
+    }
+
+    private func procedureCatalog(_ group: FoxGroup, page: ProcedurePage) -> some View {
+        let runways = group.runwayGroups(airportRunways: FoxGroup.airportRunways(in: groups))
+        return VStack(spacing: 8) {
+            switch page {
+            case .runways:
+                HStack {
+                    Button { procedurePage = nil } label: { Label("分类", systemImage: "chevron.left") }
+                    Spacer()
+                    Text(group.title).font(.headline)
+                }
+                List(runways) { runway in
+                    Button {
+                        procedurePage = .charts(group.id, runway.id)
+                    } label: {
+                        countedRow(runway.title, count: matchingCharts(runway.charts, category: group.title).count,
+                                   opensPage: true)
+                    }.buttonStyle(.plain).listRowBackground(Color.white.opacity(0.045))
+                }
+            case .charts(_, let runway):
+                let charts = runways.first { $0.id == runway }?.charts ?? []
+                let filtered = matchingCharts(charts, category: group.title)
+                HStack {
+                    Button { procedurePage = .runways(group.id) } label: { Label("跑道", systemImage: "chevron.left") }
+                    Spacer()
+                    Text(FoxRunwayGroup.title(for: runway)).font(.headline)
+                }
+                List(filtered, rowContent: chartRow).overlay {
+                    if charts.isEmpty {
+                        ContentUnavailableView("该跑道暂无此类航图", systemImage: "doc.text")
+                    } else if filtered.isEmpty {
+                        ContentUnavailableView.search(text: query)
+                    }
+                }
+            }
+        }
+    }
+
+    private func countedRow(_ title: String, count: Int, opensPage: Bool = false) -> some View {
+        HStack {
+            Text(title).font(.headline)
+            Spacer()
+            Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+            if opensPage { Image(systemName: "chevron.right").font(.caption) }
+        }.contentShape(Rectangle())
+    }
+
+    private func chartRow(_ chart: FoxChart) -> some View {
+        Button { selected = chart } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(chart.title).multilineTextAlignment(.leading)
+                    if !chart.runways.isEmpty {
+                        Text("RWY  " + chart.runways).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private func login() async {
@@ -178,6 +269,7 @@ struct ChartFoxLibrary: View {
         search = ""
         groups = []
         expanded = []
+        procedurePage = nil
         message = nil
         loading = true
         airport = code
@@ -186,7 +278,7 @@ struct ChartFoxLibrary: View {
     }
 
     private func load() async {
-        guard !airport.isEmpty else { return }
+        guard session.connected, !airport.isEmpty else { return }
         let code = airport
         let id = request
         let refresh = reload
@@ -197,7 +289,7 @@ struct ChartFoxLibrary: View {
             let result = try await session.groups(for: code, reload: refresh)
             guard !Task.isCancelled, request == id, session.connected else { return }
             groups = result
-            if result.count == 1 { expanded = [result[0].id] }
+            if let only = result.first, result.count == 1, !only.isRunwayProcedure { expanded = [only.id] }
             let history = recent.split(separator: ",").map(String.init).filter { $0 != code }
             recent = ([code] + history.prefix(7)).joined(separator: ",")
             message = nil
@@ -210,6 +302,7 @@ struct ChartFoxLibrary: View {
 private struct FoxReader: View {
     let airport: String
     let chart: FoxChart
+    let backTitle: String
     let back: () -> Void
     @EnvironmentObject private var session: ChartFoxSession
     @State private var document: PDFDocument?
@@ -220,7 +313,7 @@ private struct FoxReader: View {
     var body: some View {
         VStack {
             HStack {
-                Button(action: back) { Label(airport, systemImage: "chevron.left") }
+                Button(action: back) { Label(backTitle, systemImage: "chevron.left") }
                 Text(chart.title).font(.subheadline).lineLimit(2)
                 Spacer()
                 Link(destination: chart.webURL(airport: airport)) {

@@ -25,8 +25,28 @@ struct FoxChart: Decodable, Identifiable {
 
     var title: String { [code, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ") }
     var runways: String { (meta ?? []).flatMap(\.runways).joined(separator: " · ") }
+    var runwayDesignators: Set<String> {
+        Set((meta ?? []).flatMap(\.runways).compactMap { value in
+            let label = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard let match = label.wholeMatch(of: #/(?:RWY?\s*)?([0-9]{1,2})([A-Z]?)/#),
+                  let number = Int(match.1), (1...36).contains(number) else { return nil }
+            return String(format: "%02d", number) + match.2
+        })
+    }
+
     func webURL(airport: String) -> URL {
         URL(string: "https://chartfox.org/\(airport)#\(id.uuidString.lowercased())")!
+    }
+}
+
+struct FoxRunwayGroup: Identifiable {
+    let id: String?
+    let charts: [FoxChart]
+
+    var title: String { Self.title(for: id) }
+
+    static func title(for runway: String?) -> String {
+        runway.map { "RWY \($0)" } ?? "未标注跑道"
     }
 }
 
@@ -34,6 +54,25 @@ struct FoxGroup: Identifiable {
     let id: Int
     let title: String
     let charts: [FoxChart]
+
+    var isRunwayProcedure: Bool { (4...6).contains(id) }
+
+    static func airportRunways(in groups: [Self]) -> [String] {
+        Set(groups.flatMap(\.charts).flatMap(\.runwayDesignators)).sorted()
+    }
+
+    func runwayGroups(airportRunways: [String]) -> [FoxRunwayGroup] {
+        var chartsByRunway: [String: [FoxChart]] = [:]
+        var unmarked: [FoxChart] = []
+        for chart in charts {
+            let runways = chart.runwayDesignators
+            if runways.isEmpty { unmarked.append(chart) }
+            for runway in runways { chartsByRunway[runway, default: []].append(chart) }
+        }
+        var groups = airportRunways.map { FoxRunwayGroup(id: $0, charts: chartsByRunway[$0] ?? []) }
+        if !unmarked.isEmpty { groups.append(FoxRunwayGroup(id: nil, charts: unmarked)) }
+        return groups
+    }
 
     static func decode(_ data: Data) throws -> [Self] {
         struct Index: Decodable {

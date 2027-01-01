@@ -4,12 +4,13 @@ import Foundation
 private let id = "55813afc-8119-4887-a0a3-f7f8ebb66609"
 private let index = """
 {"data":{
- "5":[{"id":"\(id)","name":"ARRIVAL","type":5,"type_key":"STAR"}],
+ "5":[{"id":"\(id)","name":"ARRIVAL","type":5,"type_key":"STAR",
+       "meta":[{"type_key":"Runways","value":[" RWY 9l ","09L","26L"]}]}],
  "4":[{"id":"\(id)","name":"DEPARTURE","type":4,"code":"4-10"},
       {"id":"\(id)","name":"BOGNA1X","type":4,"code":"4-3",
        "meta":[{"type_key":"Runways","value":["26L","08R"]},{"type_key":"Other","value":1}]}],
  "3":[{"id":"\(id)","name":"LAYOUT","type":3,"code":null}],
- "6":[{"id":"\(id)","name":"ILS","type":6}],
+ "6":[{"id":"\(id)","name":"ILS","type":6,"meta":[{"type_key":"Runways","value":["08R"," ","ALL"]}]}],
  "88":[{"id":"\(id)","name":"NEW","type":88,"type_key":"NewKind"}]
 }}
 """
@@ -79,6 +80,18 @@ struct ChartFoxTests {
         precondition(groups.map(\.id) == [3, 4, 5, 6, 88] && groups.last?.title == "NewKind")
         precondition(groups[1].charts.first?.title == "4-3  BOGNA1X")
         precondition(groups[1].charts.first?.runways == "26L · 08R")
+        precondition(groups.filter(\.isRunwayProcedure).map(\.id) == [4, 5, 6])
+        let runways = FoxGroup.airportRunways(in: groups)
+        precondition(runways == ["08R", "09L", "26L"])
+        let departures = groups[1].runwayGroups(airportRunways: runways)
+        precondition(departures.map(\.id) == ["08R", "09L", "26L", nil])
+        precondition(departures.map { $0.charts.map(\.name) } == [["BOGNA1X"], [], ["BOGNA1X"], ["DEPARTURE"]])
+        let arrivals = groups[2].runwayGroups(airportRunways: runways)
+        precondition(arrivals.map { $0.charts.map(\.name) } == [[], ["ARRIVAL"], ["ARRIVAL"]])
+        let approaches = groups[3].runwayGroups(airportRunways: runways)
+        precondition(approaches.map { $0.charts.map(\.name) } == [["ILS"], [], []])
+        let unmarked = FoxGroup(id: 6, title: "APP", charts: departures.last!.charts).runwayGroups(airportRunways: [])
+        precondition(unmarked.count == 1 && unmarked[0].id == nil && unmarked[0].charts.count == 1)
         precondition(saved?.refresh == "R2")
         _ = try await session.groups(for: "EGLL", reload: false) // cache hit
         let detail = try await session.detail(UUID(uuidString: id)!)
