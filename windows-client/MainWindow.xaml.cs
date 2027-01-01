@@ -28,9 +28,15 @@ public partial class MainWindow : Window
         Panel.NavigationCompleted += (_, e) =>
         {
             if (closing || active == null || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-            if (e.IsSuccess && e.HttpStatusCode == 200) Panel.Visibility = Visibility.Visible;
-            else Message.Text = "仪表加载失败，请点击「应用并连接」重试。";
+            if (e.IsSuccess && e.HttpStatusCode == 200) return;
+            ShowError("仪表加载失败，请点击「应用并连接」重试。");
         };
+    }
+
+    void ShowError(string message)
+    {
+        Panel.Visibility = Visibility.Hidden;
+        Message.Text = message;
     }
 
     async Task PreparePanel()
@@ -64,7 +70,8 @@ public partial class MainWindow : Window
         var options = new Options(Mode.SelectedIndex == 1, port);
         busy = true;
         Controls.IsEnabled = false;
-        Panel.Visibility = Visibility.Hidden;
+        // A hidden WebView2 can finish navigation without painting its first frame.
+        Panel.Visibility = Visibility.Visible;
         Message.Text = "正在启动 AeroEFB…";
         try
         {
@@ -86,13 +93,13 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            Message.Text = error switch
+            ShowError(error switch
             {
                 WebView2RuntimeNotFoundException => "请安装 Microsoft Edge WebView2 运行时后重新启动。",
                 IOException when error.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException =>
                     $"端口 {port} 已占用，请更换端口后点击「应用并连接」。",
                 _ => $"启动失败，请检查设置后重试。\n{error.Message}"
-            };
+            });
             await StopBridge();
         }
         finally
