@@ -20,6 +20,7 @@ struct MovingMap: UIViewRepresentable {
     var traffic: Traffic?
     var showTraffic: Bool
     var nearbyRequest: Int
+    var isVisible: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -47,6 +48,8 @@ struct MovingMap: UIViewRepresentable {
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {
+        web.isHidden = !isVisible
+        web.accessibilityElementsHidden = !isVisible
         context.coordinator.update(web, self)
     }
 

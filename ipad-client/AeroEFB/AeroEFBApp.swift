@@ -27,7 +27,8 @@ private enum Panel: String, CaseIterable {
 
 struct FlightDeck: View {
     @ObservedObject var bridge: Bridge
-    @State private var panel = Panel.map
+    @State private var panel: Panel
+    @State private var openedPanels: Set<Panel>
     @State private var following = false
     @AppStorage("mapOrientation") private var orientation = Orientation.north
     @AppStorage("mapBasemap") private var basemap = MapBasemap.standard
@@ -37,9 +38,15 @@ struct FlightDeck: View {
     @AppStorage("showInstruments") private var showInstruments = true
     @AppStorage("indicatedAltitude") private var indicated = false
     @State private var fit = 0
-    @State private var hasOpenedCharts = false
     private var plane: Telemetry? { bridge.frame }
     private var route: Plan? { bridge.plan }
+
+    init(bridge: Bridge) {
+        self.bridge = bridge
+        let initialPanel: Panel = bridge.pairing == nil ? .settings : .map
+        _panel = State(initialValue: initialPanel)
+        _openedPanels = State(initialValue: [initialPanel])
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,26 +56,39 @@ struct FlightDeck: View {
                 rail
                 Divider()
                 ZStack {
-                    if panel == .map { map }
-                    if panel == .settings {
-                        SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
-                                     trail: $trail, showTraffic: $showTraffic,
-                                     showInstruments: $showInstruments, indicated: $indicated)
-                    }
-                    // Keep the catalog and PDF view alive when switching panels.
-                    if hasOpenedCharts {
-                        ChartFoxLibrary(route: route, isVisible: panel == .charts)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .opacity(panel == .charts ? 1 : 0)
-                            .allowsHitTesting(panel == .charts)
-                            .accessibilityHidden(panel != .charts)
+                    ForEach(Panel.allCases, id: \.self) { tab in
+                        // Keep each opened page mounted to preserve its view state.
+                        if openedPanels.contains(tab) {
+                            let isVisible = panel == tab
+                            page(tab, isVisible: isVisible)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .opacity(isVisible ? 1 : 0)
+                                .allowsHitTesting(isVisible)
+                                .accessibilityHidden(!isVisible)
+                        }
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color(red: 0.04, green: 0.08, blue: 0.13))
-        .onAppear { if bridge.pairing == nil { panel = .settings } }
+    }
+
+    @ViewBuilder private func page(_ tab: Panel, isVisible: Bool) -> some View {
+        switch tab {
+        case .map:
+            map(isVisible: isVisible)
+        case .charts:
+            ChartFoxLibrary(route: route, isVisible: isVisible).padding(12)
+        case .settings:
+            SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
+                         trail: $trail, showTraffic: $showTraffic,
+                         showInstruments: $showInstruments, indicated: $indicated, isVisible: isVisible)
+        }
+    }
+
+    private func select(_ tab: Panel) {
+        openedPanels.insert(tab)
+        panel = tab
     }
 
     private var header: some View {
@@ -121,7 +141,7 @@ struct FlightDeck: View {
             } else {
                 headerDetails
             }
-            Button { panel = .settings } label: {
+            Button { select(.settings) } label: {
                 Label(connected ? "已连接" : "未连接", systemImage: connected ? "wifi" : "wifi.slash")
                     .font(.caption.bold())
                     .foregroundStyle(connected ? Color.cyan : .orange)
@@ -151,10 +171,7 @@ struct FlightDeck: View {
         VStack(spacing: 18) {
             ForEach(Panel.allCases, id: \.self) { tab in
                 if tab == .settings { Spacer(minLength: 0) }
-                Button {
-                    if tab == .charts { hasOpenedCharts = true }
-                    panel = tab
-                } label: {
+                Button { select(tab) } label: {
                     VStack(spacing: 5) {
                         Image(systemName: tab.icon).font(.title2)
                         Text(tab.rawValue).font(.caption2)
@@ -166,10 +183,10 @@ struct FlightDeck: View {
         }.padding(.horizontal, 6).padding(.vertical)
     }
 
-    private var map: some View {
+    private func map(isVisible: Bool) -> some View {
         MovingMap(frame: plane, plan: route, following: $following,
                   orientation: orientation, basemap: basemap, fitRequest: fit, showTrail: trail,
-                  traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby)
+                  traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby, isVisible: isVisible)
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let a = plane?.avionics { Text(a.fcu).foregroundStyle(.cyan).bold() }
@@ -346,6 +363,7 @@ private struct SettingsPage: View {
     @Binding var showTraffic: Bool
     @Binding var showInstruments: Bool
     @Binding var indicated: Bool
+    let isVisible: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -362,7 +380,7 @@ private struct SettingsPage: View {
                                   : AnyLayout(VStackLayout(spacing: 20))
                 ScrollView {
                     layout {
-                        BridgeSettings(bridge: bridge)
+                        BridgeSettings(bridge: bridge, isVisible: isVisible)
                             .frame(maxWidth: .infinity)
                         preferences.frame(maxWidth: .infinity)
                     }
@@ -419,10 +437,16 @@ private struct SettingsPage: View {
 }
 
 private struct BridgeSettings: View {
+    private enum Field: Hashable {
+        case ip, port
+    }
+
     @ObservedObject var bridge: Bridge
+    let isVisible: Bool
     @StateObject private var discovery = Discovery()
     @State private var ip = ""
     @State private var port = "8380"
+    @FocusState private var focusedField: Field?
     private var destination: Pairing {
         Pairing(host: ip.trimmingCharacters(in: .whitespacesAndNewlines), port: Int(port) ?? 0,
                 code: "")
@@ -451,9 +475,11 @@ private struct BridgeSettings: View {
                 Divider()
                 LabeledContent("IP 地址") {
                     TextField("电脑私网 IPv4", text: $ip).keyboardType(.decimalPad)
+                        .focused($focusedField, equals: .ip)
                 }
                 LabeledContent("端口") {
                     TextField("端口", text: $port).keyboardType(.numberPad)
+                        .focused($focusedField, equals: .port)
                 }
                 Button { bridge.requestAccess(destination) } label: {
                     Text("连接并记住此电脑").frame(maxWidth: .infinity)
@@ -473,6 +499,9 @@ private struct BridgeSettings: View {
             .padding(.top, 10)
         } label: {
             Label("Windows Bridge", systemImage: "desktopcomputer").foregroundStyle(.cyan)
+        }
+        .onChange(of: isVisible) { _, visible in
+            if !visible { focusedField = nil }
         }
         .onAppear {
             if let previous = bridge.pairing {
