@@ -1,4 +1,3 @@
-# Git workflow
+# AeroEFB 工作流程
 
-- Before editing, pull the current branch from its upstream so changes from the Mac are included. Skip this step when the user explicitly asks you to.
-- After completing and verifying changes, commit the task's changes and push the branch to its upstream.
+每次开始项目工作前，先从 GitHub 拉取最新更改，并保留已有的本地修改。完成项目工作并验证后，使用 `git add -A` 暂存仓库内所有本地修改、删除和未跟踪文件，包括工作开始前已有的改动，然后提交并推送到 GitHub。若拉取或推送受环境限制，说明具体原因，不要声称操作已完成。
