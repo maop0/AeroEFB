@@ -83,7 +83,7 @@ function route(value) {
   $("#procedures").textContent=plan ? [plan.sid,plan.star,plan.approach,plan.waypoints.length+" 点"].filter(Boolean).join(" · ") : "";
   const reported=plan?.reportedLegs;
   $("#reported").hidden=!reported;
-  $("#reported summary").textContent=reported ? "航电返回的航路段 · "+reported.length : "";
+  $("#reported summary").textContent=reported ? "航电原始航路点（不含程序） · "+reported.length : "";
   $("#reported div").textContent=reported?.join(" → ") || "未返回中间航点";
   $("ol").replaceChildren(...(plan?.waypoints||[]).map((f,i,all)=>{
     const row=document.createElement("li");

@@ -492,6 +492,47 @@ var feature = features[1];
 var coords = feature.GetProperty("geometry").GetProperty("coordinates");
 Check(coords[0][0].GetDouble() == 114 && coords[1][0].GetDouble() > 114.017 &&
       feature.GetProperty("properties").GetProperty("name").GetString() == "B", "taxi index and GeoJSON order");
+// A330 ZLXY-ZHCC reports NOPIN, WJC9X and NOP8V without either runway.
+var procedures = new ProcedureData();
+void ProcedureRecord(int id, int parent, int type, Action<BinaryWriter> payload)
+{
+    using var bytes = new MemoryStream();
+    using var writer = new BinaryWriter(bytes);
+    bytes.Position = 16;
+    writer.Write(id);
+    writer.Write(parent);
+    bytes.Position = 40;
+    payload(writer);
+    procedures.Add(type, bytes.ToArray());
+}
+void ProcedureFix(int id, int parent, int type, string name, double lat) =>
+    ProcedureRecord(id,parent,type,w => {
+        w.Write(7);
+        w.Write(Encoding.ASCII.GetBytes(name.PadRight(8)));
+        w.Write(lat);
+        w.Write(113.84);
+    });
+ProcedureRecord(830,2,10,w => w.Write(Encoding.ASCII.GetBytes("WJC9X   ")));
+ProcedureRecord(831,830,12,w => { w.Write(23); w.Write(2); });
+ProcedureFix(839,831,7,"WJC",35.78);
+ProcedureRecord(1132,856,11,w => w.Write(Encoding.ASCII.GetBytes("NOP8V   ")));
+ProcedureRecord(1133,1132,12,w => { w.Write(30); w.Write(1); });
+ProcedureFix(1134,1133,7,"NOPIN",35.45);
+ProcedureFix(1135,1133,7,"CC315",35.09);
+var depRunway = procedures.UniqueRunway(10,"WJC9X");
+var arrRunway = procedures.UniqueRunway(11,"NOP8V");
+Check(depRunway == "23R" && procedures.Procedure(10,"WJC9X",depRunway,null)?.Single()?.Ident == "WJC",
+    "recover single SID branch without a reported runway");
+Check(arrRunway == "30L" && procedures.Procedure(11,"NOP8V",arrRunway,null)?.Last()?.Ident == "CC315",
+    "recover single STAR branch without a reported runway");
+ProcedureRecord(1141,1132,12,w => { w.Write(30); w.Write(2); });
+Check(procedures.UniqueRunway(11,"NOP8V") == null && procedures.UniqueRunway(10,"NOP8V") == null,
+    "never guess a parallel runway or cross procedure types");
+ProcedureFix(1347,1335,8,"RW30L",34.51938);
+ProcedureFix(1376,1348,8,"RW30L",34.51938);
+Check(procedures.Threshold("30L")?.Ident == "RW30L", "shared runway threshold");
+ProcedureFix(1400,1398,8,"RW30L",34.55);
+Check(procedures.Threshold("30L") == null, "conflicting threshold coordinates");
 Console.WriteLine($"{checks} checks passed");
 
 sealed class ManualClock : TimeProvider

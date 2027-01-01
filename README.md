@@ -117,7 +117,7 @@ node tests/live.mjs 8380 VHHH - HH852 PORPA
 node tests/live.mjs 8380 VHHH RJAA TEGUB
 ```
 
-只有 `MSFS AVIONICS` 表示收到航电返回的航路。在网页仪表展开“航电返回的航路段”可对照机载应答和本地导航库展开后的地图。微软接口向所有航电监听器发出请求，不标明应答厂商，也不保证包含全部 F-PLN 航段、直飞、限制、临时计划和活动航点。已知机载机场与应答不符时 Bridge 拒绝该应答。若插件未连接、机型无应答或响应过期，地图可继续显示标明其他来源的计划，独立航电接口不会返回这些计划。
+只有 `MSFS AVIONICS` 表示收到航电返回的航路。在网页仪表展开“航电原始航路点（不含程序）”可对照机载应答和本地导航库展开后的地图。航电只给出 SID 或 STAR 名称、缺少跑道时，Bridge 仅在该程序只有一个跑道分支时补入跑道。未返回进近时，可从一致的跑道入口坐标补入到达跑道点。原始应答保持不变。微软接口向所有航电监听器发出请求，不标明应答厂商，也不保证包含全部 F-PLN 航段、直飞、限制、临时计划和活动航点。已知机载机场与应答不符时 Bridge 拒绝该应答。若插件未连接、机型无应答或响应过期，地图可继续显示标明其他来源的计划，独立航电接口不会返回这些计划。
 
 机载区通过 [SimConnect](https://docs.flightsimulator.com/msfs2024/retail/programming-apis/simconnect/api-reference/events-and-data/simconnect_addtodatadefinition/) 读取 A330 的航段序号、机载计划距离、FCU 窗口、管理指示和 ILS 调谐。ILS 频率不能证明已截获航向道或下滑道。Bridge 只读，不向飞机发送按键。
 

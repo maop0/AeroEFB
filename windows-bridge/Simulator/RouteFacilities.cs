@@ -110,6 +110,13 @@ sealed class RouteFacilities(nint sim, uint first = RouteFacilities.FirstRequest
     public FlightPlan Build(PlnData data, Point? origin, Point? destination)
     {
         var proc = data.Procedures;
+        // The A330 may report only the procedure names. Keep the raw reply
+        // untouched and infer a runway only from a single published branch.
+        if (data.Source == AvionicsRoute.Source)
+            data = data with {
+                DepartureRunway = data.DepartureRunway ?? departures.UniqueRunway(10, proc.Sid),
+                ArrivalRunway = data.ArrivalRunway ?? arrivals.UniqueRunway(11, proc.Star)
+            };
         string? approach = proc.Approach == null ? null : proc.Approach + " " + (proc.ApproachRunway ?? data.ArrivalRunway);
         List<Fix> fixes = [];
         List<string> missing = [];
@@ -138,6 +145,9 @@ sealed class RouteFacilities(nint sim, uint first = RouteFacilities.FirstRequest
         if (data.Source == AvionicsRoute.Source && data.TrailingGap) gap = true;
         if (proc.Star != null) Procedure(arrivals.Procedure(11, proc.Star, data.ArrivalRunway, proc.StarTransition), proc.Star);
         if (approach != null) Procedure(arrivals.Approach(approach, proc.ApproachTransition, proc.Suffix), approach);
+        else if (data.Source == AvionicsRoute.Source && proc.Star != null && !missing.Contains(proc.Star)
+            && data.ArrivalRunway is { } runway && arrivals.Threshold(runway) is { } threshold)
+            Append(threshold);
         bool endpointsOnly = data.NeedsOrigin && data.NeedsDestination && fixes.Count == 1;
         if (data.NeedsDestination && destination != null)
             Append(new(data.Destination,destination.Lat,destination.Lon,endpointsOnly));
@@ -183,6 +193,24 @@ sealed class ProcedureData
     }
 
     IEnumerable<Fix?> Legs(Node node) => nodes.Where(n => n.Parent == node.Id && n.Type is 7 or 8).Select(n=>n.Fix);
+    public string? UniqueRunway(int type, string? name)
+    {
+        if (name == null) return null;
+        var procedures = nodes.Where(n => n.Type == type && n.Name == name).ToArray();
+        if (procedures.Length != 1) return null;
+        var branches = nodes.Where(n => n.Parent == procedures[0].Id && n.Type == 12).ToArray();
+        return branches.Length == 1 && !branches[0].Name.StartsWith("00") ? branches[0].Name : null;
+    }
+
+    // Multiple approaches can share a threshold. Do not select an approach
+    // or import its intermediate fixes when the aircraft did not report one.
+    public Fix? Threshold(string runway)
+    {
+        var fixes = nodes.Where(n => n.Type == 8 && n.Name == "RW" + runway)
+            .Select(n => n.Fix).OfType<Fix>().ToArray();
+        return fixes.Length > 0 && fixes.All(f => f.Distance(fixes[0]) < .05) ? fixes[0] : null;
+    }
+
     public IEnumerable<Fix?>? Procedure(int type,string name,string? runway,string? transition)
     {
         var main = nodes.FirstOrDefault(n=>n.Type == type && n.Name == name);
