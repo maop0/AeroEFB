@@ -111,7 +111,7 @@ struct FlightDeck: View {
                 }.lineLimit(1)
             }
             if inlineInstruments {
-                instruments.frame(maxWidth: .infinity)
+                instruments
             } else {
                 Spacer(minLength: 0)
             }
@@ -270,20 +270,15 @@ private struct Instruments: View {
             .init(title: "MACH", value: frame?.speed.mach, unit: "", format: "%.2f"),
             .init(title: "TRK", value: frame?.attitude.trackTrue, unit: "°T")
         ]
-        let rowStarts = Array(stride(from: 0, to: readings.count, by: columns))
-        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-            ForEach(rowStarts, id: \.self) { start in
-                GridRow {
-                    ForEach(readings[start..<min(start + columns, readings.count)], id: \.title) { reading in
-                        if let action = reading.action {
-                            Button(action: action) { item(reading) }.buttonStyle(.plain)
-                        } else {
-                            item(reading)
-                        }
-                    }
+        return InstrumentGrid(columns: columns) {
+            ForEach(readings, id: \.title) { reading in
+                if let action = reading.action {
+                    Button(action: action) { item(reading) }.buttonStyle(.plain)
+                } else {
+                    item(reading)
                 }
             }
-        }.fixedSize(horizontal: true, vertical: false)
+        }.frame(maxWidth: .infinity)
     }
 
     private func item(_ reading: Reading) -> some View {
@@ -294,6 +289,59 @@ private struct Instruments: View {
                     .font(.subheadline.bold()).monospacedDigit()
                 if !reading.unit.isEmpty { Text(reading.unit).font(.caption2).foregroundStyle(.secondary) }
             }
+        }
+    }
+}
+
+private struct InstrumentGrid: Layout {
+    let columns: Int
+    private let columnSpacing: CGFloat = 10
+    private let rowSpacing: CGFloat = 6
+
+    struct Cache {
+        var columnWidths: [CGFloat]
+        var rowHeights: [CGFloat]
+    }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        var widths = Array(repeating: CGFloat.zero, count: columns)
+        var heights = Array(repeating: CGFloat.zero, count: (subviews.count + columns - 1) / columns)
+        for (index, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(.unspecified)
+            let column = index % columns
+            let row = index / columns
+            widths[column] = max(widths[column], size.width)
+            heights[row] = max(heights[row], size.height)
+        }
+        return Cache(columnWidths: widths, rowHeights: heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let minimumWidth = cache.columnWidths.reduce(0, +) + columnSpacing * CGFloat(columns - 1)
+        let proposedWidth = proposal.width ?? minimumWidth
+        let height = cache.rowHeights.reduce(0, +) + rowSpacing * CGFloat(max(0, cache.rowHeights.count - 1))
+        return CGSize(width: proposedWidth.isFinite ? max(minimumWidth, proposedWidth) : minimumWidth, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        var availableWidth = bounds.width - columnSpacing * CGFloat(columns - 1)
+        var widths = cache.columnWidths
+        // Reserve room for long readings before sharing the remaining width equally.
+        for (offset, column) in widths.indices.sorted(by: { widths[$0] > widths[$1] }).enumerated() {
+            widths[column] = max(widths[column], availableWidth / CGFloat(columns - offset))
+            availableWidth -= widths[column]
+        }
+
+        var y = bounds.minY
+        for (row, height) in cache.rowHeights.enumerated() {
+            var x = bounds.minX
+            for column in widths.indices {
+                let index = row * columns + column
+                guard index < subviews.count else { break }
+                subviews[index].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: .unspecified)
+                x += widths[column] + columnSpacing
+            }
+            y += height + rowSpacing
         }
     }
 }
