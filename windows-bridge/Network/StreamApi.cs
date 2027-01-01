@@ -13,7 +13,8 @@ static class StreamApi
             return;
         }
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+            context.RequestAborted, context.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
         var reader = WatchClose(socket, lifetime);
         // Poll more frequently than the producer so timer jitter doesn't skip every other frame.
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));

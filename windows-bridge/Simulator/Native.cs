@@ -6,6 +6,7 @@ namespace AeroEFB;
 static class Native
 {
     const string Library = "SimConnect.dll";
+    static string? loadedPath;
     public static bool Install(string? explicitPath)
     {
         if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64) return false;
@@ -14,7 +15,9 @@ static class Native
             ? new[] { Path.Combine(AppContext.BaseDirectory, Library), Path.Combine(sdk, "SimConnect SDK", "lib", Library) }
             : [explicitPath];
         var path = candidates.FirstOrDefault(File.Exists);
+        if (loadedPath != null) return string.Equals(path, loadedPath, StringComparison.OrdinalIgnoreCase);
         if (path == null || !NativeLibrary.TryLoad(Path.GetFullPath(path), out var handle)) return false;
+        loadedPath = path;
         NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, (name, _, _) => name == Library ? handle : 0);
         return true;
     }

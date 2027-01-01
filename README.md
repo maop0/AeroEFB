@@ -2,6 +2,16 @@
 
 面向 MSFS 2024 的电子飞行包原型，仅供模拟飞行。Windows Bridge 读取模拟器数据并提供本地仪表及机场布局，iPad 应用通过局域网同步航路并在地图上显示，也支持查看 ChartFox 机场航图。
 
+## Windows 桌面客户端
+
+在桌面版发布目录双击 **AeroEFB.exe**，窗口会直接显示地图和仪表。默认连接 MSFS 2024，进入驾驶舱后即可查看实时数据。想先体验时，在窗口底部选择「演示航班」，点击「应用并连接」。关闭窗口会停止内置 Bridge。
+
+连接 iPad 时，在「iPad 连接」中选择与 iPad 同一局域网的电脑 IPv4，点击「应用并连接」，再点「查看配对码」。默认仅本机访问。若已有 Bridge 占用 8380，可在底部改用 8381，iPad 端口也要对应修改。
+
+桌面版需要 Windows x64、Microsoft Edge WebView2 运行时，以及 .NET 10 SDK 或同时安装 .NET 10 桌面运行时和 ASP.NET Core 10 运行时。从仓库根目录运行 `dotnet publish windows-client -c Release -o dist/Windows-Desktop` 可生成桌面版。复制时请保留整个发布目录。
+
+## 控制台与浏览器
+
 **已有模拟器和 SDK 时**，在发布目录双击 `Start-MSFS.cmd`。若已启动 Bridge，直接打开[本机仪表](http://127.0.0.1:8380/)。进入驾驶舱后，点击起降机场右侧的「机场图」可查看地面布局，用「全航路」返回。按 Ctrl+C 停止控制台中的 Bridge。
 
 ## 先跑一趟演示航班
