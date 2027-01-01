@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Windows;
 using Microsoft.AspNetCore.Builder;
@@ -32,7 +33,27 @@ public partial class MainWindow : Window
         };
     }
 
-    async void StartPanel(object sender, RoutedEventArgs e)
+    async Task PreparePanel()
+    {
+        if (Panel.CoreWebView2 != null) return;
+        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Folder, "WebView2"));
+        if (!closing) await Panel.EnsureCoreWebView2Async(environment);
+    }
+
+    async Task<IPAddress[]> StartBridge(Options options)
+    {
+        var addresses = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Where(a => a.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred)
+            .Select(a => a.Address).Where(Options.Private).Distinct().ToArray();
+        if (addresses.Length > 0) pairing = Pairing.Load(addresses[0], Folder);
+        bridge = BridgeHost.Build(options, pairing, addresses);
+        await bridge.StartAsync();
+        return addresses;
+    }
+
+    async void StartPanel(object? sender, EventArgs e)
     {
         if (busy || closing) return;
         if (!ushort.TryParse(Port.Text, out var port) || port == 0)
@@ -48,24 +69,20 @@ public partial class MainWindow : Window
         try
         {
             await StopBridge();
-            if (Panel.CoreWebView2 == null)
-            {
-                var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Folder, "WebView2"));
-                await Panel.EnsureCoreWebView2Async(environment);
-            }
             if (closing) return;
-            var addresses = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up)
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                .Where(a => a.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred)
-                .Select(a => a.Address).Where(Options.Private).Distinct().ToArray();
-            if (addresses.Length > 0) pairing = Pairing.Load(addresses[0], Folder);
-            bridge = BridgeHost.Build(options, pairing, addresses);
-            await bridge.StartAsync();
+            var server = Task.Run(() => StartBridge(options));
+            await Task.WhenAll(server, PreparePanel());
+            if (closing) return;
+            var addresses = await server;
             active = options;
-            foreach (var address in addresses)
-                Bonjour.Advertise(options with { Lan = address }, bridge.Lifetime.ApplicationStopping);
             Panel.CoreWebView2!.Navigate($"http://127.0.0.1:{port}/");
+            var stopping = bridge!.Lifetime.ApplicationStopping;
+            // Let the local panel load while Windows registers LAN services.
+            await Task.Run(() =>
+            {
+                foreach (var address in addresses)
+                    Bonjour.Advertise(options with { Lan = address }, stopping);
+            });
         }
         catch (Exception error)
         {
