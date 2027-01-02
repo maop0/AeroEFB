@@ -29,6 +29,30 @@ function chartCoordinate(x,y) {
   return [unmerc(focus[1]-dy/scale),wrap(focus[0]+dx/scale)];
 }
 
+function frameChartAirport({center, bounds, isProcedure}, w, h) {
+  const project = ([lat,lon]) => xy({lat,lon});
+  const [lon,y] = project(center);
+  let x = lon, midpointY = y;
+  let extentScale = Infinity;
+  if (bounds.length) {
+    const [[west,south],[east,north]] = bounds.map(project);
+    if (!isProcedure) {
+      x = (west+east)/2;
+      midpointY = (south+north)/2;
+    }
+    const spanX = 2*Math.max(x-west,east-x);
+    const spanY = 2*Math.max(midpointY-south,north-midpointY);
+    const fill = isProcedure ? .45 : .8;
+    extentScale = Math.min(w*fill/spanX,h*fill/spanY);
+  }
+  // Use a wider area for terminal procedures and a fixed span without airport geometry.
+  const metres = isProcedure ? 40000 : bounds.length ? 2000 : 7000;
+  const metresPerDegree = 111195/Math.cosh(midpointY*rad);
+  focus = [wrap(x),midpointY];
+  scale = Math.min(260000,extentScale,Math.min(w,h)*metresPerDegree/metres);
+  mode = "pan";
+}
+
 function setPlan(value) {
   plan = value;
   legs = (plan?.waypoints || []).map((f,i,all)=>i ? greatCircle(all[i-1],f) : []);
@@ -352,6 +376,7 @@ function drawOffline(w,h) {
 function draw() {
   const w = width(), h = height(), ratio = window.devicePixelRatio;
   if (!w || !h) return;
+  if (chartPicker?.viewport && !chartPicker.interacted && !drag) frameChartAirport(chartPicker.viewport,w,h);
   if (mode==="fit") fit();
   if (mode==="follow" && plane) focus = xy(plane.position);
   focus[1]=Math.min(180,Math.max(-180,focus[1]));
@@ -444,12 +469,12 @@ function draw() {
 }
 $("#target").onclick=()=>{selectedTarget=undefined;updateTraffic(traffic);};
 function zoom(amount){
-  if (chartPicker) chartPicker.moved=true;
+  if (chartPicker) chartPicker.interacted=true;
   if(mode==="fit")mode="pan";
   scale=Math.min(260000,Math.max(layout?500:width()/355,scale*amount));draw();
 }
 function panMap(dx,dy,origin=focus) {
-  if (chartPicker) chartPicker.moved=true;
+  if (chartPicker) chartPicker.interacted=true;
   const [x,y]=rotate(dx,dy,bearing);
   if (mode==="follow") window.webkit?.messageHandlers?.panned?.postMessage(true);
   mode="pan";
@@ -471,6 +496,7 @@ canvas.onpointerdown=e=>{
 canvas.onpointerup=e=>{
   if (!drag || Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>5) return;
   if (chartPicker) {
+    chartPicker.interacted=true;
     window.webkit?.messageHandlers?.chartTap?.postMessage(chartCoordinate(e.offsetX,e.offsetY));
     return;
   }

@@ -11,15 +11,10 @@ function updateMap(state) {
   plane=state.frame;
   if ("satellite" in state) basemap.setSatellite(state.satellite);
   if (state.pins) {
-    chartPicker ??= {moved:false};
+    chartPicker ??= {interacted:false};
     chartPicker.pins=state.pins;
     chartPicker.paired=state.paired;
-    if (state.center && !chartPicker.moved && !state.pins.length && width() && height()) {
-      const [lat,lon]=state.center;
-      mode="pan";
-      focus=xy({lat,lon});
-      scale=Math.min(width(),height())*111195*Math.cos(lat*rad)/7000;
-    }
+    chartPicker.viewport=state.chartViewport;
     draw();
     return;
   }

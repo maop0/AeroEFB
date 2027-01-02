@@ -197,3 +197,54 @@ for (const bearing of [0, 19, 90, 270]) {
   }
 }
 console.log("Chart picker coordinate round trips passed");
+
+run(readFileSync(new URL("../windows-bridge/wwwroot/map/ipad.js",import.meta.url),"utf8"));
+Object.assign(ctx,{
+  setTransform(){}, clearRect(){}, beginPath(){}, moveTo(){}, lineTo(){}, arc(){}
+});
+element.style = {};
+page.window = {devicePixelRatio:1};
+run(`
+  bearing=0;
+  layout=undefined;
+  canvas.clientWidth=0;
+  const chartViewport={
+    center:[22.31,179.98],bounds:[[22.28,179.95],[22.33,180.03]],isProcedure:false
+  };
+  const chartState={frame:null,pins:[],paired:0,chartViewport};
+  updateMap(chartState);
+  canvas.clientWidth=360;
+  draw();
+`);
+const groundScale = run("scale");
+for (const [lat,lon] of [[22.28,179.95],[22.33,-179.97]]) {
+  const [x,y] = run(`loc(xy({lat:${lat},lon:${lon}}))`);
+  assert.ok(x>=35 && x<=325 && y>=60 && y<=540,"Airport bounds fit inside the narrow pane");
+}
+run("updateMap({...chartState,chartViewport:{...chartViewport,isProcedure:true}})");
+close(run("wrap(focus[0]-179.98)"),0);
+close(run("unmerc(focus[1])"),22.31);
+assert.ok(run("scale")<groundScale/3,"Procedure view is wider and stays centered on the airport");
+
+run("updateMap({...chartState,chartViewport:{...chartViewport,bounds:[]}})");
+const fallbackScale = run("scale");
+close(run("wrap(focus[0]-179.98)"),0);
+run("updateMap(chartState)");
+close(run("scale"),groundScale);
+assert.ok(fallbackScale>0);
+
+run("panMap(24,12);zoom(1.5)");
+const userView = run("JSON.stringify([focus,scale])");
+run("updateMap({...chartState,pins:[[22.31,179.98]]}); updateMap(chartState)");
+assert.equal(run("JSON.stringify([focus,scale])"),userView);
+
+run(`
+  chartPicker=undefined;
+  updateMap({...chartState,chartViewport:{...chartViewport,bounds:[]}});
+  drag=[180,300,...focus];
+  canvas.onpointerup({clientX:180,clientY:300});
+  drag=null;
+  updateMap(chartState);
+`);
+close(run("scale"),fallbackScale);
+console.log("Chart airport framing, procedure zoom, delayed layout and manual view passed");

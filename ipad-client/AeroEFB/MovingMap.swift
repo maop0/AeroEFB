@@ -23,7 +23,8 @@ struct MovingMap: UIViewRepresentable {
     var isVisible: Bool
 
     struct Calibration {
-        let center: Bridge.ChartCenter?
+        let airport: Bridge.ChartAirport?
+        let isProcedure: Bool
         let points: [Bridge.ChartCenter]
         let pending: Bridge.ChartCenter?
         let select: (Bridge.ChartCenter) -> Void
@@ -180,7 +181,13 @@ struct MovingMap: UIViewRepresentable {
                     if let pending = calibration.pending { pins.append([pending.lat, pending.lon]) }
                     state["pins"] = pins
                     state["paired"] = calibration.points.count
-                    if let center = calibration.center { state["center"] = [center.lat, center.lon] }
+                    if let airport = calibration.airport {
+                        state["chartViewport"] = [
+                            "center": [airport.center.lat, airport.center.lon],
+                            "bounds": airport.bounds.map { [$0.lat, $0.lon] },
+                            "isProcedure": calibration.isProcedure
+                        ] as [String: Any]
+                    }
                 }
                 // Omit unchanged, potentially large arrays on telemetry updates.
                 if sentPlan != view.plan { state["plan"] = try json(view.plan) }

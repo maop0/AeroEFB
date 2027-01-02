@@ -357,7 +357,8 @@ private struct FoxReader: View {
                 }.accessibilityLabel("在 ChartFox 打开")
             }
             if let document {
-                ChartPositionView(document: document, fileID: fileID, airport: airport, plane: plane)
+                ChartPositionView(document: document, fileID: fileID, airport: airport,
+                                  isProcedure: (4...7).contains(chart.type), plane: plane)
             } else if let message {
                 Spacer()
                 Text(message).multilineTextAlignment(.center)
@@ -413,6 +414,7 @@ private struct ChartPositionView: View {
     let document: PDFDocument
     let fileID: String
     let airport: String
+    let isProcedure: Bool
     @State private var matches: [ChartFix] = []
     @State private var pending: Bridge.ChartCenter?
     let plane: Telemetry?
@@ -480,7 +482,7 @@ private struct ChartPositionView: View {
         }
         HStack(spacing: 6) {
             if calibrating {
-                CalibrationMap(airport: airport, plane: plane, points: matches.map(coordinate),
+                CalibrationMap(airport: airport, isProcedure: isProcedure, plane: plane, points: matches.map(coordinate),
                                pending: $pending)
                     .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             }
@@ -561,23 +563,30 @@ private struct ChartPositionView: View {
 
 private struct CalibrationMap: View {
     let airport: String
+    let isProcedure: Bool
     let plane: Telemetry?
     let points: [Bridge.ChartCenter]
     @Binding var pending: Bridge.ChartCenter?
     @EnvironmentObject private var bridge: Bridge
-    @State private var center: Bridge.ChartCenter?
+    @State private var mapAirport: Bridge.ChartAirport?
 
     var body: some View {
         MovingMap(frame: nil, plan: nil, following: .constant(false), orientation: .north,
                   basemap: .standard, fitRequest: 0, showTrail: false,
                   traffic: nil, showTraffic: false, nearbyRequest: 0, isVisible: true,
-                  calibration: .init(center: center, points: points, pending: pending) { point in
+                  calibration: .init(airport: mapAirport, isProcedure: isProcedure, points: points, pending: pending) { point in
                       if points.count < 3 { pending = point }
                   })
             .task(id: airport) {
-                if let plane { center = .init(lat: plane.position.lat, lon: plane.position.lon) }
-                if let result = await bridge.chartCenter(at: airport), !Task.isCancelled {
-                    center = result
+                if let fix = bridge.plan?.waypoints.first(where: { $0.ident == airport }) {
+                    mapAirport = .init(center: .init(lat: fix.lat, lon: fix.lon), bounds: [])
+                } else if let plane {
+                    mapAirport = .init(center: .init(lat: plane.position.lat, lon: plane.position.lon), bounds: [])
+                } else {
+                    mapAirport = nil
+                }
+                if let result = await bridge.chartAirport(at: airport), !Task.isCancelled {
+                    mapAirport = result
                 }
             }
     }

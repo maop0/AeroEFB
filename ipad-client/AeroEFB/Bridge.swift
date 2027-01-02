@@ -64,10 +64,34 @@ final class Bridge: ObservableObject {
         let lat, lon: Double
     }
 
-    func chartCenter(at airport: String) async -> ChartCenter? {
+    struct ChartAirport {
+        let center: ChartCenter
+        let bounds: [ChartCenter]
+    }
+
+    func chartAirport(at airport: String) async -> ChartAirport? {
         struct Airport: Decodable {
+            struct Feature: Decodable {
+                struct Geometry: Decodable {
+                    let coordinates: [[Double]]
+                    enum CodingKeys: CodingKey { case coordinates }
+
+                    init(from decoder: Decoder) throws {
+                        let container = try decoder.container(keyedBy: CodingKeys.self)
+                        if let line = try? container.decode([[Double]].self, forKey: .coordinates) {
+                            coordinates = line
+                        } else if let point = try? container.decode([Double].self, forKey: .coordinates) {
+                            coordinates = [point]
+                        } else {
+                            coordinates = []
+                        }
+                    }
+                }
+                let geometry: Geometry
+            }
             let icao, source: String
             let center: ChartCenter
+            let features: [Feature]?
         }
         guard let session, let pairing, status?.mode == "msfs",
               let code = ChartFoxSession.icao(airport),
@@ -76,7 +100,25 @@ final class Bridge: ObservableObject {
               let result = try? JSONDecoder().decode(Airport.self, from: data),
               result.source == "MSFS", result.icao == code,
               abs(result.center.lat) < 90, abs(result.center.lon) <= 180 else { return nil }
-        return result.center
+        let center = result.center
+        var south = center.lat, north = center.lat
+        var west = center.lon, east = center.lon
+        for feature in result.features ?? [] {
+            for point in feature.geometry.coordinates {
+                guard point.count >= 2, abs(point[0]) <= 180, abs(point[1]) <= 85 else { continue }
+                // Keep both sides of the date line in the same airport extent.
+                var lon = point[0]
+                if lon - center.lon > 180 { lon -= 360 }
+                if center.lon - lon > 180 { lon += 360 }
+                west = min(west, lon)
+                east = max(east, lon)
+                south = min(south, point[1])
+                north = max(north, point[1])
+            }
+        }
+        let bounds: [ChartCenter] = south < north || west < east
+            ? [.init(lat: south, lon: west), .init(lat: north, lon: east)] : []
+        return ChartAirport(center: center, bounds: bounds)
     }
 
     func disconnect() {
