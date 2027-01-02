@@ -78,7 +78,7 @@ struct FlightDeck: View {
         case .map:
             map(isVisible: isVisible)
         case .charts:
-            ChartFoxLibrary(route: route, isVisible: isVisible).padding(12)
+            ChartFoxLibrary(route: route, plane: isVisible ? plane : nil, isVisible: isVisible).padding(12)
         case .settings:
             SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
                          trail: $trail, showTraffic: $showTraffic,

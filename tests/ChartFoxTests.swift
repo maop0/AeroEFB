@@ -36,7 +36,28 @@ private final class MockAPI: URLProtocol {
 
 @main
 struct ChartFoxTests {
+    static func testPosition() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 600, height: 800)
+        let first = ChartFix(lat: 60, lon: 179.9, point: CGPoint(x: 300, y: 100))
+        let east = ChartFix(lat: 60, lon: -179.9, point: CGPoint(x: 300, y: 300))
+        let data = try JSONEncoder().encode([first, east])
+        let saved = try JSONDecoder().decode([ChartFix].self, from: data)
+        let rotated = ChartTransform(saved[0], saved[1], bounds: bounds)!
+        // East points up on this chart, so north points left.
+        let north = rotated.marker(lat: 60.05, lon: 180, heading: 0)!
+        precondition(abs(north.center.x - 200) < 1e-6 && abs(north.center.y - 200) < 1e-6)
+        precondition(abs(north.nose.x - 199) < 1e-6)
+        let right = rotated.marker(lat: 60, lon: -179.9, heading: 90)!
+        precondition(abs(right.nose.y - 301) < 1e-6)
+        precondition(rotated.marker(lat: 61, lon: 180, heading: 0) == nil)
+        precondition(rotated.marker(lat: 60, lon: 180, heading: .nan) == nil)
+        precondition(ChartTransform(first, first, bounds: bounds) == nil)
+        let close = ChartFix(lat: 60.1, lon: 179.9, point: CGPoint(x: 301, y: 101))
+        precondition(ChartTransform(first, close, bounds: bounds) == nil)
+    }
+
     @MainActor static func main() async throws {
+        try testPosition()
         precondition(ChartFoxSession.icao(" egll ") == "EGLL")
         precondition(ChartFoxSession.icao("EG/L") == nil)
         precondition(ChartFoxSession.icao("ZUC") == nil)

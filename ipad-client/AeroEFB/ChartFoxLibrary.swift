@@ -1,5 +1,6 @@
 import AuthenticationServices
 import PDFKit
+import CryptoKit
 import SwiftUI
 
 struct ChartFoxLibrary: View {
@@ -19,6 +20,7 @@ struct ChartFoxLibrary: View {
     }
 
     let route: Plan?
+    let plane: Telemetry?
     let isVisible: Bool
     @EnvironmentObject private var session: ChartFoxSession
     @Environment(\.webAuthenticationSession) private var web
@@ -49,7 +51,7 @@ struct ChartFoxLibrary: View {
                 }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(loggingIn)
                 Spacer()
             } else if let selected {
-                FoxReader(airport: airport, chart: selected, backTitle: readerBackTitle) { self.selected = nil }
+                FoxReader(airport: airport, chart: selected, backTitle: readerBackTitle, plane: plane) { self.selected = nil }
             } else {
                 browser
             }
@@ -312,7 +314,9 @@ private struct FoxReader: View {
     let airport: String
     let chart: FoxChart
     let backTitle: String
+    let plane: Telemetry?
     let back: () -> Void
+    @State private var fileID = ""
     @EnvironmentObject private var session: ChartFoxSession
     @State private var document: PDFDocument?
     @State private var source: String?
@@ -330,7 +334,7 @@ private struct FoxReader: View {
                 }.accessibilityLabel("在 ChartFox 打开")
             }
             if let document {
-                FoxPDF(document: document)
+                ChartPositionView(document: document, fileID: fileID, plane: plane)
             } else if let message {
                 Spacer()
                 Text(message).multilineTextAlignment(.center)
@@ -362,12 +366,14 @@ private struct FoxReader: View {
                 try Task.checkCancellation()
                 if data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil,
                    let pdf = PDFDocument(data: data), !pdf.isLocked, pdf.pageCount > 0 {
+                    fileID = Data(SHA256.hash(data: data)).base64EncodedString()
                     document = pdf
                     return
                 }
                 if let image = UIImage(data: data), let page = PDFPage(image: image) {
                     let pdf = PDFDocument()
                     pdf.insert(page, at: 0)
+                    fileID = Data(SHA256.hash(data: data)).base64EncodedString()
                     document = pdf
                     return
                 }
@@ -379,14 +385,294 @@ private struct FoxReader: View {
     }
 }
 
-private struct FoxPDF: UIViewRepresentable {
+
+private struct ChartPositionView: View {
     let document: PDFDocument
+    let fileID: String
+    let plane: Telemetry?
+    @MainActor private final class Reader: ObservableObject {
+        let view = PDFView()
+    }
+    @StateObject private var reader = Reader()
+    private var pdf: PDFView { reader.view }
+    @State private var index = 0
+    @State private var transform: ChartTransform?
+    @State private var manual = false
+    @State private var calibrating = false
+    @State private var first: ChartFix?
+    @State private var target = CGPoint.zero
+    @State private var editing = false
+    @State private var latitude = ""
+    @State private var longitude = ""
+    @State private var error: String?
+
+    private var key: String { "chart.position.\(fileID).\(index)" }
+    private var page: PDFPage? { document.page(at: index) }
+    private var status: String {
+        guard let transform else { return "本页未校准" }
+        guard let plane else { return "等待模拟器位置" }
+        guard transform.marker(lat: plane.position.lat, lon: plane.position.lon,
+                               heading: plane.attitude.headingTrue) != nil else { return "飞机在图外" }
+        return manual ? "本机位置 · 手动校准" : "本机位置 · PDF 定位"
+    }
+
+    var body: some View {
+        HStack {
+            if calibrating {
+                Text("将十字对准第\(first == nil ? 1 : 2)个已知点")
+                Spacer()
+                Button("取消") { cancel() }
+                Button("选取此点") { selectPoint() }.buttonStyle(.bordered)
+            } else {
+                Label(status, systemImage: "airplane")
+                Spacer()
+                if manual {
+                    Button("清除校准") {
+                        UserDefaults.standard.removeObject(forKey: key)
+                        loadPage()
+                    }
+                }
+                Button("两点校准") { calibrating = true }
+            }
+        }.font(.subheadline)
+        if let error { Text(error).font(.caption).foregroundStyle(.orange) }
+        FoxPDF(pdf: pdf, document: document, page: page, transform: transform,
+               plane: calibrating ? nil : plane)
+            .overlay {
+                if calibrating {
+                    Image(systemName: "plus").font(.title).foregroundStyle(.red)
+                        .shadow(color: .white, radius: 1).allowsHitTesting(false)
+                }
+            }
+            .onAppear { loadPage() }
+            .onReceive(NotificationCenter.default.publisher(for: .PDFViewPageChanged, object: pdf)) { _ in
+                guard let current = pdf.currentPage else { return }
+                let next = document.index(for: current)
+                if next != index {
+                    index = next
+                    cancel()
+                    loadPage()
+                }
+            }
+            .sheet(isPresented: $editing) {
+                NavigationStack {
+                    Form {
+                        Section("十进制度 · 南纬和西经用负数") {
+                            TextField("纬度", text: $latitude)
+                            TextField("经度", text: $longitude)
+                        }.keyboardType(.numbersAndPunctuation)
+                        if let plane {
+                            Button("填入模拟器当前位置") {
+                                latitude = String(plane.position.lat)
+                                longitude = String(plane.position.lon)
+                            }
+                        }
+                        Text("请选择同一比例尺下相距较远的两点。勿用于示意图或局部放大图。")
+                        if let error { Text(error).foregroundStyle(.orange) }
+                    }
+                    .navigationTitle(first == nil ? "第一个参考点" : "第二个参考点")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("返回") { editing = false } }
+                        ToolbarItem(placement: .confirmationAction) { Button("确认") { savePoint() } }
+                    }
+                }.presentationDetents([.medium, .large])
+            }
+    }
+
+    private func loadPage() {
+        manual = false
+        transform = page?.geoTransform
+        if let page, let data = UserDefaults.standard.data(forKey: key),
+           let fixes = try? JSONDecoder().decode([ChartFix].self, from: data), fixes.count == 2,
+           let saved = ChartTransform(fixes[0], fixes[1], bounds: page.bounds(for: .mediaBox)) {
+            transform = saved
+            manual = true
+        }
+    }
+
+    private func cancel() {
+        first = nil
+        editing = false
+        calibrating = false
+        error = nil
+    }
+
+    private func selectPoint() {
+        guard let page else { return }
+        target = pdf.convert(CGPoint(x: pdf.bounds.midX, y: pdf.bounds.midY), to: page)
+        guard page.bounds(for: .mediaBox).contains(target) else {
+            error = "请缩放或移动航图，让十字落在本页内"
+            return
+        }
+        error = nil
+        latitude = ""
+        longitude = ""
+        editing = true
+    }
+
+    private func savePoint() {
+        guard let page, let lat = Double(latitude), let lon = Double(longitude),
+              abs(lat) < 90, abs(lon) <= 180 else {
+            error = "请输入有效经纬度"
+            return
+        }
+        let fix = ChartFix(lat: lat, lon: lon, point: target)
+        if let first {
+            guard let result = ChartTransform(first, fix, bounds: page.bounds(for: .mediaBox)),
+                  let data = try? JSONEncoder().encode([first, fix]) else {
+                error = "两点过近，请重新选点或检查坐标"
+                return
+            }
+            UserDefaults.standard.set(data, forKey: key)
+            transform = result
+            manual = true
+            cancel()
+        } else {
+            self.first = fix
+            editing = false
+            error = nil
+        }
+    }
+}
+
+private struct FoxPDF: UIViewRepresentable {
+    let pdf: PDFView
+    let document: PDFDocument
+    let page: PDFPage?
+    let transform: ChartTransform?
+    let plane: Telemetry?
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> PDFView {
-        let pdf = PDFView()
         pdf.displayMode = .singlePageContinuous
         pdf.document = document
         pdf.autoScales = true
+        pdf.clipsToBounds = true
+        pdf.addSubview(context.coordinator.icon)
         return pdf
     }
-    func updateUIView(_ view: PDFView, context: Context) {}
+
+    func updateUIView(_ view: PDFView, context: Context) {
+        context.coordinator.update(self)
+    }
+
+    static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
+        coordinator.link?.invalidate()
+        coordinator.icon.removeFromSuperview()
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        let icon = UIImageView(image: UIImage(systemName: "airplane"))
+        var link: CADisplayLink?
+        private weak var pdf: PDFView?
+        private weak var page: PDFPage?
+        private var marker: (center: CGPoint, nose: CGPoint)?
+
+        override init() {
+            super.init()
+            icon.bounds.size = CGSize(width: 32, height: 32)
+            icon.tintColor = .systemBlue
+            icon.layer.shadowColor = UIColor.white.cgColor
+            icon.layer.shadowOpacity = 1
+            icon.layer.shadowRadius = 2
+            icon.layer.shadowOffset = .zero
+            icon.isHidden = true
+            icon.isUserInteractionEnabled = false
+        }
+
+        func update(_ reader: FoxPDF) {
+            pdf = reader.pdf
+            page = reader.page
+            marker = reader.plane.flatMap {
+                reader.transform?.marker(lat: $0.position.lat, lon: $0.position.lon,
+                                         heading: $0.attitude.headingTrue)
+            }
+            if marker == nil {
+                link?.invalidate()
+                link = nil
+                icon.isHidden = true
+            } else if link == nil {
+                let timer = CADisplayLink(target: self, selector: #selector(drawMarker))
+                timer.preferredFramesPerSecond = 30
+                timer.add(to: .main, forMode: .common)
+                link = timer
+            }
+        }
+
+        // PDFKit can pan and pinch between telemetry updates.
+        @objc private func drawMarker() {
+            guard let pdf, let page, let marker else { icon.isHidden = true; return }
+            let center = pdf.convert(marker.center, from: page)
+            let nose = pdf.convert(marker.nose, from: page)
+            icon.isHidden = !pdf.bounds.contains(center)
+            guard !icon.isHidden else { return }
+            icon.center = center
+            icon.transform = CGAffineTransform(rotationAngle: atan2(nose.y - center.y, nose.x - center.x))
+            if pdf.subviews.last !== icon { pdf.bringSubviewToFront(icon) }
+        }
+    }
+}
+
+// Accept a single WGS84 GEO viewport. Reject ambiguous insets, non-rectangular
+// neatlines and projections that disagree with the local fit.
+private extension PDFPage {
+    var geoTransform: ChartTransform? {
+        func numbers(_ dictionary: CGPDFDictionaryRef, _ key: String) -> [Double]? {
+            var array: CGPDFArrayRef?
+            guard CGPDFDictionaryGetArray(dictionary, key, &array), let array,
+                  CGPDFArrayGetCount(array) <= 64 else { return nil }
+            var result: [Double] = []
+            for i in 0..<CGPDFArrayGetCount(array) {
+                var value: CGPDFReal = 0
+                guard CGPDFArrayGetNumber(array, i, &value), value.isFinite else { return nil }
+                result.append(Double(value))
+            }
+            return result
+        }
+
+        var views: CGPDFArrayRef?
+        var viewport, measure, crs: CGPDFDictionaryRef?
+        var subtype: UnsafePointer<CChar>?
+        var epsg: CGPDFInteger = 0
+        guard let dictionary = pageRef?.dictionary,
+              CGPDFDictionaryGetArray(dictionary, "VP", &views), let views,
+              CGPDFArrayGetCount(views) == 1,
+              CGPDFArrayGetDictionary(views, 0, &viewport), let viewport,
+              CGPDFDictionaryGetDictionary(viewport, "Measure", &measure), let measure,
+              CGPDFDictionaryGetName(measure, "Subtype", &subtype), let subtype,
+              String(cString: subtype) == "GEO",
+              CGPDFDictionaryGetDictionary(measure, "GCS", &crs), let crs,
+              CGPDFDictionaryGetInteger(crs, "EPSG", &epsg), epsg == 4326,
+              let box = numbers(viewport, "BBox"), box.count == 4,
+              let local = numbers(measure, "LPTS"), let geo = numbers(measure, "GPTS"),
+              local.count == geo.count, geo.count >= 6, geo.count.isMultiple(of: 2)
+        else { return nil }
+
+        let rect = CGRect(x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1])
+        guard bounds(for: .mediaBox).contains(rect), !rect.isEmpty else { return nil }
+        if let edges = numbers(measure, "Bounds") {
+            guard edges.count == 8, edges.allSatisfy({ $0 == 0 || $0 == 1 }) else { return nil }
+        }
+        var fixes: [ChartFix] = []
+        for i in stride(from: 0, to: geo.count, by: 2) {
+            let point = CGPoint(x: rect.minX + rect.width * local[i],
+                                y: rect.minY + rect.height * local[i + 1])
+            let fix = ChartFix(lat: geo[i], lon: geo[i + 1], point: point)
+            guard fix.valid else { return nil }
+            fixes.append(fix)
+        }
+        let first = fixes[0]
+        func distance(_ fix: ChartFix) -> CGFloat {
+            hypot(fix.point.x - first.point.x, fix.point.y - first.point.y)
+        }
+        guard let far = fixes.max(by: { distance($0) < distance($1) }),
+              let fit = ChartTransform(first, far, bounds: rect) else { return nil }
+        for fix in fixes {
+            let p = fit.project(lat: fix.lat, lon: fix.lon)
+            guard hypot(p.x - fix.point.x, p.y - fix.point.y) < min(rect.width, rect.height) * 0.005
+            else { return nil }
+        }
+        return fit
+    }
 }

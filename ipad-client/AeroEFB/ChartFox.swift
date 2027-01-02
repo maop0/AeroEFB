@@ -344,3 +344,52 @@ final class ChartFoxSession: ObservableObject {
         return try decoder.decode(FoxDetail.self, from: data)
     }
 }
+
+// Local east/north to PDF page space (y increases upwards). Two widely
+// separated fixes determine both the scale and the rotation of a chart.
+struct ChartFix: Codable {
+    let lat, lon: Double
+    let point: CGPoint
+
+    var valid: Bool {
+        abs(lat) < 90 && abs(lon) <= 180 && point.x.isFinite && point.y.isFinite
+    }
+
+    func offset(lat: Double, lon: Double) -> CGPoint {
+        let delta = (lon - self.lon).remainder(dividingBy: 360)
+        return CGPoint(x: delta * cos(self.lat * .pi / 180), y: lat - self.lat)
+    }
+}
+
+struct ChartTransform {
+    let origin: ChartFix
+    let a, b: Double
+    let bounds: CGRect
+
+    init?(_ first: ChartFix, _ second: ChartFix, bounds: CGRect) {
+        guard first.valid, second.valid, !bounds.isEmpty else { return nil }
+        let d = first.offset(lat: second.lat, lon: second.lon)
+        let x = second.point.x - first.point.x
+        let y = second.point.y - first.point.y
+        let lengthSquared = d.x * d.x + d.y * d.y
+        guard lengthSquared > 1e-8, hypot(x, y) > min(bounds.width, bounds.height) * 0.02 else { return nil }
+        origin = first
+        self.bounds = bounds
+        a = (x * d.x + y * d.y) / lengthSquared
+        b = (y * d.x - x * d.y) / lengthSquared
+    }
+
+    func project(lat: Double, lon: Double) -> CGPoint {
+        let d = origin.offset(lat: lat, lon: lon)
+        return CGPoint(x: origin.point.x + a * d.x - b * d.y,
+                       y: origin.point.y + b * d.x + a * d.y)
+    }
+
+    func marker(lat: Double, lon: Double, heading: Double) -> (center: CGPoint, nose: CGPoint)? {
+        guard abs(lat) < 90, abs(lon) <= 180, heading.isFinite else { return nil }
+        let center = project(lat: lat, lon: lon)
+        guard bounds.contains(center) else { return nil }
+        let angle = heading * .pi / 180 - atan2(b, a)
+        return (center, CGPoint(x: center.x + sin(angle), y: center.y + cos(angle)))
+    }
+}
