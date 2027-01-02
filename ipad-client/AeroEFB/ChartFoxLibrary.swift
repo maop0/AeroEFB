@@ -140,9 +140,19 @@ struct ChartFoxLibrary: View {
                 } else if groups.isEmpty {
                     ContentUnavailableView(message == nil ? "暂无航图" : "无法加载航图", systemImage: "doc.text")
                 } else {
-                    TextField("搜索图名、编号、跑道或分类", text: $search)
-                        .autocorrectionDisabled().textFieldStyle(.roundedBorder)
-                        .focused($focusedField, equals: .search)
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("搜索图名、编号、跑道或分类", text: $search)
+                            .autocorrectionDisabled().textFieldStyle(.plain)
+                            .focused($focusedField, equals: .search)
+                        if !search.isEmpty {
+                            Button { search = "" } label: {
+                                Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                            }.accessibilityLabel("清除搜索")
+                        }
+                    }
+                    .padding(.leading, 14).frame(minHeight: 44)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
                     catalog
                 }
             }
@@ -199,7 +209,7 @@ struct ChartFoxLibrary: View {
                         countedRow(group.title, count: group.charts.count)
                     }
                 }
-            }.listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
+            }.chartListRow()
         }.overlay { if filtered.isEmpty { ContentUnavailableView.search(text: query) } }
     }
 
@@ -219,7 +229,7 @@ struct ChartFoxLibrary: View {
                     } label: {
                         countedRow(runway.title, count: matchingCharts(runway.charts, category: group.title).count,
                                    opensPage: true)
-                    }.buttonStyle(.plain).listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
+                    }.buttonStyle(.plain).chartListRow()
                 }
             case .charts(_, let runway):
                 let charts = runways.first { $0.id == runway }?.charts ?? []
@@ -264,7 +274,7 @@ struct ChartFoxLibrary: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption)
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).chartListRow()
     }
 
     private func login() async {
@@ -313,6 +323,13 @@ struct ChartFoxLibrary: View {
         } catch {
             if !Task.isCancelled && request == id { message = error.localizedDescription }
         }
+    }
+}
+
+private extension View {
+    func chartListRow() -> some View {
+        listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+            .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
     }
 }
 
