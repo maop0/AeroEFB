@@ -230,7 +230,7 @@ struct FlightDeck: View {
                   traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby, isVisible: isVisible)
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if let a = plane?.avionics { Text(a.fcu).foregroundStyle(.tint).bold() }
+                    if let a = plane?.avionics { Text(a.fcu).bold() }
                     if let nav = plane?.navigation {
                         Text("\(nav.ident)   \(nav.distanceNm, specifier: "%.1f") NM   \(nav.method)")
                             .foregroundStyle(.pink).bold()
@@ -238,7 +238,7 @@ struct FlightDeck: View {
                     }
                     if let p = plane?.position {
                         Text("\(p.lat, specifier: "%.4f")°   \(p.lon, specifier: "%.4f")°")
-                            .foregroundStyle(.tint).monospacedDigit()
+                            .monospacedDigit()
                     }
                     if let route {
                         Text(route.sourceLabel)
@@ -257,7 +257,7 @@ struct FlightDeck: View {
                     }
                     if plane == nil { Text(bridge.status?.label ?? bridge.message).foregroundStyle(.orange) }
                 }.font(.subheadline).padding(14)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
                     .padding(.trailing, 72).padding(12)
             }
@@ -286,8 +286,8 @@ struct FlightDeck: View {
                     }.accessibilityLabel("跟随飞机")
                     .accessibilityValue(following ? "已开启" : "已关闭")
                 }
-                .font(.title3.weight(.medium)).buttonStyle(.borderless)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .font(.title3.weight(.medium)).buttonStyle(.borderless).tint(.primary)
+                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
                 .padding(.bottom, 32).padding(.trailing, 12)
             }
