@@ -1,7 +1,20 @@
 import SwiftUI
 
+private enum Appearance: String, CaseIterable {
+    case system = "跟随系统", light = "浅色", dark = "深色"
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
 @main
 struct AeroEFBApp: App {
+    @AppStorage("appearance") private var appearance = Appearance.system
     @StateObject private var bridge = Bridge()
     @StateObject private var chartFox = ChartFoxSession()
     var body: some Scene {
@@ -9,8 +22,7 @@ struct AeroEFBApp: App {
             FlightDeck(bridge: bridge)
                 .environmentObject(bridge)
                 .environmentObject(chartFox)
-                .preferredColorScheme(.dark)
-                .tint(.cyan)
+                .preferredColorScheme(appearance.scheme)
         }
     }
 }
@@ -28,6 +40,7 @@ private enum Panel: String, CaseIterable {
 
 struct FlightDeck: View {
     @ObservedObject var bridge: Bridge
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var panel: Panel
     @State private var openedPanels: Set<Panel>
     @State private var following = false
@@ -53,9 +66,13 @@ struct FlightDeck: View {
         VStack(spacing: 0) {
             header
             Divider()
-            HStack(spacing: 0) {
-                rail
-                Divider()
+            let compact = sizeClass == .compact
+            let layout = compact ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+            layout {
+                if !compact {
+                    navigation(compact: false)
+                    Divider()
+                }
                 ZStack {
                     ForEach(Panel.allCases, id: \.self) { tab in
                         // Keep each opened page mounted to preserve its view state.
@@ -69,9 +86,13 @@ struct FlightDeck: View {
                         }
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if compact {
+                    Divider()
+                    navigation(compact: true)
+                }
             }
         }
-        .background(Color(red: 0.04, green: 0.08, blue: 0.13))
+        .background(Color(uiColor: .systemGroupedBackground))
     }
 
     @ViewBuilder private func page(_ tab: Panel, isVisible: Bool) -> some View {
@@ -103,7 +124,9 @@ struct FlightDeck: View {
                         ViewThatFits(in: .horizontal) {
                             instruments.grid(columns: 8)
                             instruments.grid(columns: 4)
-                            instruments.grid(columns: 2)
+                            ScrollView(.horizontal) {
+                                instruments.grid(columns: 4)
+                            }.fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -111,7 +134,9 @@ struct FlightDeck: View {
             } else {
                 headerRow(inlineInstruments: false)
             }
-        }.padding(.horizontal, 14).padding(.vertical, 10)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .background(.bar)
     }
 
     private var instruments: Instruments {
@@ -122,7 +147,7 @@ struct FlightDeck: View {
         let connected = bridge.status != nil
         return HStack(spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: "airplane.circle.fill").font(.title).foregroundStyle(.cyan)
+                Image(systemName: "airplane.circle.fill").font(.largeTitle).foregroundStyle(.tint)
                 VStack(alignment: .leading) {
                     Text(plane?.aircraft.callsign.nonblank ?? "AeroEFB").font(.headline)
                     if bridge.status?.mode == "demo" {
@@ -132,7 +157,7 @@ struct FlightDeck: View {
             }
             if inlineInstruments {
                 instruments
-                    .padding(.horizontal, compactDetails ? 24 : 32)
+                    .padding(.horizontal, compactDetails ? 4 : 16)
             } else {
                 Spacer(minLength: 0)
             }
@@ -144,9 +169,14 @@ struct FlightDeck: View {
             Button { select(.settings) } label: {
                 Label(connected ? "已连接" : "未连接", systemImage: connected ? "wifi" : "wifi.slash")
                     .font(.caption.bold())
-                    .foregroundStyle(connected ? Color.cyan : .orange)
                     .fixedSize()
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.quaternary, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .tint(connected ? Color.green : .secondary)
+            .accessibilityHint("打开连接设置")
         }
     }
 
@@ -167,20 +197,31 @@ struct FlightDeck: View {
         TimelineView(.periodic(from: .now, by: 1)) { Text($0.date.utc).monospacedDigit() }
     }
 
-    private var rail: some View {
-        VStack(spacing: 18) {
+    private func navigation(compact: Bool) -> some View {
+        let layout = compact ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 8))
+        return layout {
             ForEach(Panel.allCases, id: \.self) { tab in
-                if tab == .settings { Spacer(minLength: 0) }
+                let selected = tab == panel
+                if !compact && tab == .settings { Spacer(minLength: 0) }
                 Button { select(tab) } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: tab.icon).font(.title2)
-                        Text(tab.rawValue).font(.caption2)
-                    }.frame(width: 56, height: 54)
-                        .background(tab == panel ? Color.cyan.opacity(0.12) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 12))
-                }.foregroundStyle(tab == panel ? Color.cyan : .secondary)
+                    VStack(spacing: 4) {
+                        Image(systemName: tab.icon).font(.title3)
+                            .symbolVariant(selected ? .fill : .none)
+                        Text(tab.rawValue).font(.caption.weight(selected ? .semibold : .regular))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: compact ? 50 : 62)
+                    .background(selected ? Color.accentColor.opacity(0.13) : .clear,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(selected ? Color.accentColor : .secondary)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }.padding(.horizontal, 6).padding(.vertical)
+        }
+        .padding(compact ? 6 : 8)
+        .frame(width: compact ? nil : 84)
+        .background(.bar)
     }
 
     private func map(isVisible: Bool) -> some View {
@@ -189,7 +230,7 @@ struct FlightDeck: View {
                   traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby, isVisible: isVisible)
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if let a = plane?.avionics { Text(a.fcu).foregroundStyle(.cyan).bold() }
+                    if let a = plane?.avionics { Text(a.fcu).foregroundStyle(.tint).bold() }
                     if let nav = plane?.navigation {
                         Text("\(nav.ident)   \(nav.distanceNm, specifier: "%.1f") NM   \(nav.method)")
                             .foregroundStyle(.pink).bold()
@@ -197,7 +238,7 @@ struct FlightDeck: View {
                     }
                     if let p = plane?.position {
                         Text("\(p.lat, specifier: "%.4f")°   \(p.lon, specifier: "%.4f")°")
-                            .foregroundStyle(.cyan).monospacedDigit()
+                            .foregroundStyle(.tint).monospacedDigit()
                     }
                     if let route {
                         Text(route.sourceLabel)
@@ -212,19 +253,22 @@ struct FlightDeck: View {
                         Button("附近飞机 \(traffic.targets.count) · 近场") {
                             following = true
                             nearby += 1
-                        }.foregroundStyle(.yellow)
+                        }.foregroundStyle(.primary).buttonStyle(.bordered).controlSize(.large)
                     }
                     if plane == nil { Text(bridge.status?.label ?? bridge.message).foregroundStyle(.orange) }
-                }.font(.caption).padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)).padding()
+                }.font(.subheadline).padding(14)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                    .padding(.trailing, 72).padding(12)
             }
             .overlay(alignment: .bottomTrailing) {
-                VStack(spacing: 12) {
+                VStack(spacing: 0) {
                     Menu {
                         Picker("底图", selection: $basemap) {
                             Text("标准地图").tag(MapBasemap.standard)
                             Text("卫星地图").tag(MapBasemap.satellite)
                         }
-                    } label: { Image(systemName: "square.3.layers.3d") }
+                    } label: { Image(systemName: "square.3.layers.3d").frame(width: 48, height: 48).contentShape(Rectangle()) }
                         .accessibilityLabel("切换底图")
                         .accessibilityValue(basemap == .satellite ? "卫星地图" : "标准地图")
                     Menu {
@@ -233,15 +277,19 @@ struct FlightDeck: View {
                         }
                         Toggle("实际航迹", isOn: $trail)
                         Toggle("附近飞机（含 vPilot）", isOn: $showTraffic)
-                    } label: { Image(systemName: "safari") }.accessibilityLabel("朝向、航迹和附近飞机")
+                    } label: { Image(systemName: "safari").frame(width: 48, height: 48).contentShape(Rectangle()) }.accessibilityLabel("朝向、航迹和附近飞机")
                     Button { following = false; fit += 1 } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 48, height: 48).contentShape(Rectangle())
                     }.disabled(route == nil).accessibilityLabel("全航路")
                     Button { following.toggle() } label: {
-                        Image(systemName: following ? "location.fill" : "location")
+                        Image(systemName: following ? "location.fill" : "location").frame(width: 48, height: 48).contentShape(Rectangle())
                     }.accessibilityLabel("跟随飞机")
-                }.font(.title2).buttonStyle(.bordered).padding(8)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)).padding(.bottom, 32).padding(.trailing)
+                    .accessibilityValue(following ? "已开启" : "已关闭")
+                }
+                .font(.title3.weight(.medium)).buttonStyle(.borderless)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+                .padding(.bottom, 32).padding(.trailing, 12)
             }
     }
 }
@@ -292,13 +340,18 @@ private struct Instruments: View {
 
     private func item(_ reading: Reading) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(reading.title).font(.caption2.bold()).foregroundStyle(.secondary)
+            HStack(spacing: 3) {
+                Text(reading.title)
+                if reading.action != nil { Image(systemName: "arrow.triangle.2.circlepath") }
+            }
+            .font(.caption2.bold())
+            .foregroundStyle(reading.action == nil ? Color.secondary : .accentColor)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(reading.value.map { String(format: reading.format, $0) } ?? "—")
-                    .font(.subheadline.bold()).monospacedDigit()
+                    .font(.system(.headline, design: .rounded)).monospacedDigit()
                 if !reading.unit.isEmpty { Text(reading.unit).font(.caption2).foregroundStyle(.secondary) }
             }
-        }
+        }.frame(minHeight: 44).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 
@@ -356,6 +409,7 @@ private struct InstrumentGrid: Layout {
 }
 
 private struct SettingsPage: View {
+    @AppStorage("appearance") private var appearance = Appearance.system
     @ObservedObject var bridge: Bridge
     @Binding var basemap: MapBasemap
     @Binding var orientation: Orientation
@@ -367,13 +421,7 @@ private struct SettingsPage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Label("设置", systemImage: "gearshape").font(.title2.bold())
-                Spacer()
-            }
-            .padding()
-            Divider()
+        NavigationStack {
             GeometryReader { geometry in
                 let wide = geometry.size.width >= 740 && !typeSize.isAccessibilitySize
                 let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
@@ -390,12 +438,21 @@ private struct SettingsPage: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .background(Color(red: 0.04, green: 0.08, blue: 0.13).ignoresSafeArea())
     }
 
     private var preferences: some View {
         VStack(spacing: 20) {
+            GroupBox {
+                Picker("外观", selection: $appearance) {
+                    ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).padding(.top, 10)
+            } label: {
+                Label("外观", systemImage: "circle.lefthalf.filled").foregroundStyle(.tint)
+            }
             GroupBox {
                 VStack(spacing: 12) {
                     LabeledContent("底图") {
@@ -416,7 +473,7 @@ private struct SettingsPage: View {
                     Toggle("附近飞机（含 vPilot）", isOn: $showTraffic)
                 }.pickerStyle(.menu).padding(.top, 10)
             } label: {
-                Label("地图", systemImage: "map").foregroundStyle(.cyan)
+                Label("地图", systemImage: "map").foregroundStyle(.tint)
             }
             GroupBox {
                 VStack(spacing: 12) {
@@ -430,7 +487,7 @@ private struct SettingsPage: View {
                     }
                 }.padding(.top, 10)
             } label: {
-                Label("飞行仪表", systemImage: "gauge.with.dots.needle.50percent").foregroundStyle(.cyan)
+                Label("飞行仪表", systemImage: "gauge.with.dots.needle.50percent").foregroundStyle(.tint)
             }
         }
     }
@@ -455,7 +512,8 @@ private struct BridgeSettings: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 14) {
-                Text(bridge.status?.label ?? bridge.message)
+                Label(bridge.status?.label ?? bridge.message,
+                      systemImage: bridge.status == nil ? "wifi.slash" : "checkmark.circle.fill")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Divider()
                 Text("同一局域网内的电脑").font(.headline)
@@ -466,10 +524,20 @@ private struct BridgeSettings: View {
                     }
                 }
                 ForEach(discovery.hosts) { host in
-                    Button("\(host.name)   \(host.ip)") {
+                    Button {
                         ip = host.ip
                         port = String(host.port)
                         bridge.requestAccess(Pairing(host: host.ip, port: host.port, code: ""))
+                    } label: {
+                        HStack {
+                            Image(systemName: "desktopcomputer").font(.title2)
+                            VStack(alignment: .leading) {
+                                Text(host.name).font(.headline)
+                                Text(host.ip).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.right.circle.fill").font(.title2)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
                 Divider()
@@ -484,7 +552,7 @@ private struct BridgeSettings: View {
                 Button { bridge.requestAccess(destination) } label: {
                     Text("连接并记住此电脑").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).disabled(!destination.validAddress)
+                .buttonStyle(.borderedProminent).controlSize(.large).disabled(!destination.validAddress)
                 if bridge.saveFailed { Text("未能保存连接信息").foregroundStyle(.orange) }
                 if bridge.pairing != nil {
                     Button("断开并忘记电脑", role: .destructive) {
@@ -498,7 +566,7 @@ private struct BridgeSettings: View {
             .textFieldStyle(.roundedBorder)
             .padding(.top, 10)
         } label: {
-            Label("Windows Bridge", systemImage: "desktopcomputer").foregroundStyle(.cyan)
+            Label("Windows Bridge", systemImage: "desktopcomputer").foregroundStyle(.tint)
         }
         .onChange(of: isVisible) { _, visible in
             if !visible { focusedField = nil }

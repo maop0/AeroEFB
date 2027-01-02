@@ -42,18 +42,19 @@ struct ChartFoxLibrary: View {
     var body: some View {
         VStack(spacing: 10) {
             if !session.connected {
-                Spacer()
-                Image(systemName: "airplane.departure").font(.largeTitle).foregroundStyle(.cyan)
-                Text("按机场浏览航图").font(.headline)
-                Text("机场图、SID、STAR、进近及更多资料").font(.subheadline).foregroundStyle(.secondary)
-                Button(loggingIn ? "正在登录…" : "登录 ChartFox") {
-                    Task { await login() }
-                }.buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(loggingIn)
-                Spacer()
+                ContentUnavailableView {
+                    Label("按机场浏览航图", systemImage: "airplane.departure")
+                } description: {
+                    Text("登录 ChartFox 查看机场图、离场、进场和进近程序。")
+                } actions: {
+                    Button(loggingIn ? "正在登录…" : "登录 ChartFox") {
+                        Task { await login() }
+                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(loggingIn)
+                }
             } else if let selected {
                 FoxReader(airport: airport, chart: selected, backTitle: readerBackTitle, plane: plane) { self.selected = nil }
             } else {
-                browser
+                browser.frame(maxWidth: 960)
             }
             if let message { Text(message).font(.caption).foregroundStyle(.orange) }
             HStack {
@@ -99,14 +100,14 @@ struct ChartFoxLibrary: View {
                     .textFieldStyle(.roundedBorder).submitLabel(.search).focused($focusedField, equals: .airport)
                     .onSubmit { choose(input) }
                 Button("查询") { choose(input) }.buttonStyle(.borderedProminent)
-                    .foregroundStyle(ChartFoxSession.icao(input) == nil ? Color.secondary : Color.black)
+                    .controlSize(.large)
                     .disabled(ChartFoxSession.icao(input) == nil)
                 Menu {
                     Button("退出 ChartFox 登录", role: .destructive) {
                         do { try session.logout(); message = nil }
                         catch { message = error.localizedDescription }
                     }
-                } label: { Image(systemName: "person.crop.circle").font(.title2) }
+                } label: { Image(systemName: "person.crop.circle").font(.title2).frame(width: 44, height: 44) }
                 .accessibilityLabel("ChartFox 账户")
             }
             if !shortcuts.isEmpty {
@@ -114,7 +115,9 @@ struct ChartFoxLibrary: View {
                     HStack {
                         ForEach(shortcuts, id: \.code) { item in
                             Button(item.label) { choose(item.code) }
-                                .tint(item.code == airport ? .cyan : .white)
+                                .tint(item.code == airport ? Color.accentColor : .secondary)
+                                .buttonBorderShape(.capsule)
+                                .accessibilityAddTraits(item.code == airport ? .isSelected : [])
                         }
                     }.buttonStyle(.bordered).font(.subheadline.monospaced())
                 }
@@ -127,7 +130,7 @@ struct ChartFoxLibrary: View {
                     Text(airport).font(.title3.monospaced().bold())
                     Text("\(groups.reduce(0) { $0 + $1.charts.count }) 张航图").foregroundStyle(.secondary)
                     Spacer()
-                    Button { choose(airport, refresh: true) } label: { Image(systemName: "arrow.clockwise") }
+                    Button { choose(airport, refresh: true) } label: { Image(systemName: "arrow.clockwise").frame(width: 44, height: 44) }
                         .accessibilityLabel("刷新航图").disabled(loading)
                 }
                 if loading {
@@ -160,7 +163,7 @@ struct ChartFoxLibrary: View {
             } else {
                 groupList
             }
-        }.listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
+        }.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
     }
 
     private func matchingCharts(_ charts: [FoxChart], category: String) -> [FoxChart] {
@@ -196,7 +199,7 @@ struct ChartFoxLibrary: View {
                         countedRow(group.title, count: group.charts.count)
                     }
                 }
-            }.listRowBackground(Color.white.opacity(0.045))
+            }.listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
         }.overlay { if filtered.isEmpty { ContentUnavailableView.search(text: query) } }
     }
 
@@ -216,7 +219,7 @@ struct ChartFoxLibrary: View {
                     } label: {
                         countedRow(runway.title, count: matchingCharts(runway.charts, category: group.title).count,
                                    opensPage: true)
-                    }.buttonStyle(.plain).listRowBackground(Color.white.opacity(0.045))
+                    }.buttonStyle(.plain).listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
                 }
             case .charts(_, let runway):
                 let charts = runways.first { $0.id == runway }?.charts ?? []
@@ -241,14 +244,17 @@ struct ChartFoxLibrary: View {
         HStack {
             Text(title).font(.headline)
             Spacer()
-            Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+            Text("\(count)").font(.subheadline.weight(.medium)).monospacedDigit()
+                .foregroundStyle(.secondary).padding(.horizontal, 10).padding(.vertical, 4)
+                .background(.quaternary, in: Capsule())
             if opensPage { Image(systemName: "chevron.right").font(.caption) }
         }.contentShape(Rectangle())
     }
 
     private func chartRow(_ chart: FoxChart) -> some View {
         Button { selected = chart } label: {
-            HStack {
+            HStack(spacing: 12) {
+                Image(systemName: "doc.text").foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(chart.title).multilineTextAlignment(.leading)
                     if !chart.runways.isEmpty {
