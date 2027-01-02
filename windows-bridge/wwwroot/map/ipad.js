@@ -35,6 +35,11 @@ function updateMap(state) {
     mode="follow";
     bearing=state.bearing??0;
   } else if (mode==="follow") mode="pan";
+  if (state.airportCenter) {
+    bearing=0;
+    frameChartAirport({center:state.airportCenter,bounds:[]},width(),height());
+    scale=Math.max(scale,2**groundZoom*512/360);
+  }
   if (!plane) {
     trail=[];
     lastTrack=0;

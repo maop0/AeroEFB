@@ -22,6 +22,13 @@ struct MovingMap: UIViewRepresentable {
     var nearbyRequest: Int
     var isVisible: Bool
 
+    struct AirportFocus {
+        let id = UUID()
+        let lat, lon: Double
+    }
+    var airportFocus: AirportFocus? = nil
+    var openAirport: ((String) -> Void)? = nil
+
     struct Calibration {
         let airport: Bridge.ChartAirport?
         let isProcedure: Bool
@@ -36,6 +43,7 @@ struct MovingMap: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "panned")
+        if openAirport != nil { config.userContentController.add(context.coordinator, name: "airportTap") }
         if calibration != nil { config.userContentController.add(context.coordinator, name: "chartTap") }
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
@@ -65,6 +73,7 @@ struct MovingMap: UIViewRepresentable {
 
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
         web.configuration.userContentController.removeScriptMessageHandler(forName: "panned")
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "airportTap")
         web.configuration.userContentController.removeScriptMessageHandler(forName: "chartTap")
         web.navigationDelegate = nil
     }
@@ -76,6 +85,7 @@ struct MovingMap: UIViewRepresentable {
         private var ready = false
         private var sentBasemap: MapBasemap?
         private var sentPlan: Plan?
+        private var sentAirport: UUID?
         private var trafficTime: String?
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
@@ -146,6 +156,9 @@ struct MovingMap: UIViewRepresentable {
                 current?.calibration?.select(.init(lat: value[0], lon: value[1]))
             }
             if message.name == "panned" { current?.following = false }
+            if message.name == "airportTap", let code = message.body as? String {
+                current?.openAirport?(code)
+            }
         }
 
         private func json<T: Encodable>(_ value: T?) throws -> Any {
@@ -191,6 +204,10 @@ struct MovingMap: UIViewRepresentable {
                 }
                 // Omit unchanged, potentially large arrays on telemetry updates.
                 if sentPlan != view.plan { state["plan"] = try json(view.plan) }
+                if let airport = view.airportFocus, sentAirport != airport.id {
+                    state["airportCenter"] = [airport.lat, airport.lon]
+                    sentAirport = airport.id
+                }
                 if trafficTime != view.traffic?.timestamp { state["traffic"] = try json(view.traffic) }
                 sentPlan = view.plan
                 sentBasemap = view.basemap

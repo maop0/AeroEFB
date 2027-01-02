@@ -28,10 +28,11 @@ struct AeroEFBApp: App {
 }
 
 private enum Panel: String, CaseIterable {
-    case map = "地图", charts = "机场航图", settings = "设置"
+    case map = "地图", airports = "机场", charts = "航图", settings = "设置"
     var icon: String {
         switch self {
         case .map: return "map"
+        case .airports: return "airplane.circle"
         case .charts: return "doc.richtext"
         case .settings: return "gearshape"
         }
@@ -51,6 +52,8 @@ struct FlightDeck: View {
     @State private var nearby = 0
     @AppStorage("showInstruments") private var showInstruments = true
     @State private var fit = 0
+    @State private var airportSelection: String?
+    @State private var airportFocus: MovingMap.AirportFocus?
     private var plane: Telemetry? { bridge.frame }
     private var route: Plan? { bridge.plan }
 
@@ -98,6 +101,12 @@ struct FlightDeck: View {
         switch tab {
         case .map:
             map(isVisible: isVisible)
+        case .airports:
+            AirportPage(route: route, isVisible: isVisible, selection: $airportSelection) { lat, lon in
+                following = false
+                airportFocus = .init(lat: lat, lon: lon)
+                select(.map)
+            }.padding(12)
         case .charts:
             ChartFoxLibrary(route: route, plane: isVisible ? plane : nil, isVisible: isVisible).padding(12)
         case .settings:
@@ -226,7 +235,11 @@ struct FlightDeck: View {
     private func map(isVisible: Bool) -> some View {
         MovingMap(frame: plane, plan: route, following: $following,
                   orientation: orientation, basemap: basemap, fitRequest: fit, showTrail: trail,
-                  traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby, isVisible: isVisible)
+                  traffic: bridge.traffic, showTraffic: showTraffic, nearbyRequest: nearby, isVisible: isVisible,
+                  airportFocus: airportFocus, openAirport: { code in
+                      airportSelection = code
+                      select(.airports)
+                  })
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let a = plane?.avionics { Text(a.fcu).bold() }

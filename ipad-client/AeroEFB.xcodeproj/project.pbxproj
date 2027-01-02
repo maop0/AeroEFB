@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AE000000000000000000010B /* AirportPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000020B /* AirportPage.swift */; };
+		AE000000000000000000010C /* ourairports in Resources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000020C /* ourairports */; };
+		AE000000000000000000010D /* OurAirports.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000020D /* OurAirports.swift */; };
 		AE0000000000000000000100 /* AeroEFBApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000200 /* AeroEFBApp.swift */; };
 		AE0000000000000000000101 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000201 /* Bridge.swift */; };
 		AE0000000000000000000109 /* ChartFox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000209 /* ChartFox.swift */; };
@@ -19,6 +22,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AE000000000000000000020B /* AirportPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirportPage.swift; sourceTree = "<group>"; };
+		AE000000000000000000020C /* ourairports */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ourairports; path = "../data/ourairports"; sourceTree = SOURCE_ROOT; };
+		AE000000000000000000020D /* OurAirports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OurAirports.swift; sourceTree = "<group>"; };
 		AE0000000000000000000003 /* AeroEFB.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AeroEFB.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AE0000000000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AE0000000000000000000200 /* AeroEFBApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AeroEFBApp.swift; sourceTree = "<group>"; };
@@ -49,6 +55,7 @@
 			children = (
 				AE0000000000000000000006 /* AeroEFB */,
 				AE0000000000000000000206 /* map */,
+				AE000000000000000000020C /* ourairports */,
 				AE0000000000000000000207 /* land.json */,
 				AE0000000000000000000004 /* Info.plist */,
 				AE0000000000000000000208 /* Mapbox.xcconfig */,
@@ -60,6 +67,8 @@
 			isa = PBXGroup;
 			children = (
 				AE0000000000000000000200 /* AeroEFBApp.swift */,
+				AE000000000000000000020B /* AirportPage.swift */,
+				AE000000000000000000020D /* OurAirports.swift */,
 				AE0000000000000000000201 /* Bridge.swift */,
 				AE0000000000000000000209 /* ChartFox.swift */,
 				AE000000000000000000020A /* ChartFoxLibrary.swift */,
@@ -132,6 +141,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AE0000000000000000000106 /* map in Resources */,
+				AE000000000000000000010C /* ourairports in Resources */,
 				AE0000000000000000000107 /* land.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -144,6 +154,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				AE0000000000000000000100 /* AeroEFBApp.swift in Sources */,
+				AE000000000000000000010B /* AirportPage.swift in Sources */,
+				AE000000000000000000010D /* OurAirports.swift in Sources */,
 				AE0000000000000000000101 /* Bridge.swift in Sources */,
 				AE0000000000000000000109 /* ChartFox.swift in Sources */,
 				AE000000000000000000010A /* ChartFoxLibrary.swift in Sources */,

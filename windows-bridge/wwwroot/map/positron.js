@@ -54,7 +54,8 @@ function createBasemap(redraw) {
   const satelliteCredits = '<a href="https://www.mapbox.com/about/maps/">© Mapbox</a> · '+
     '<a href="https://www.maxar.com/">© Maxar</a> · '+
     '<a href="https://www.mapbox.com/contribute/">改善地图</a> · ';
-  const osmCopyright = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
+  const osmCopyright = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · '+
+    '<a href="https://ourairports.com/data/">OurAirports</a>';
   const offlineCredits = "离线底图 · Natural Earth · "+osmCopyright;
   credits.innerHTML = offlineCredits;
   let map, styleReady = false, previous;

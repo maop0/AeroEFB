@@ -165,9 +165,101 @@ function* airportStandsInView() {
   }
 }
 
+const groundZoom = 11;
+let airportLayer, airportView, airportHits = [];
+
+// Bound the rotated viewport by its diagonal. Visit each five-degree cell
+// at most once even when the whole world fits or the view crosses 180°.
+function* airportsInView(w,h) {
+  const radius=Math.hypot(w,h)/(2*scale);
+  const west=Math.floor((focus[0]+180-radius)/5);
+  const east=Math.min(west+71,Math.floor((focus[0]+180+radius)/5));
+  const south=Math.floor(unmerc(focus[1]-radius)/5);
+  const north=Math.floor(unmerc(focus[1]+radius)/5);
+  const c=Math.cos(bearing*rad), s=Math.sin(bearing*rad);
+  for (let i=west;i<=east;i++) {
+    for (let j=south;j<=north;j++) {
+      const cell=airportCells[((i%72+72)%72)+","+j];
+      if (!cell) continue;
+      for (const [ident,lon,lat,tier] of cell) {
+        const dx=wrap(lon-focus[0])*scale, dy=(focus[1]-merc(lat))*scale;
+        const x=w/2+c*dx+s*dy, y=h/2-s*dx+c*dy;
+        if (x>=0 && x<=w && y>=0 && y<=h) yield {ident,x,y,tier};
+      }
+    }
+  }
+}
+
+function drawAirports(w,h,ratio,online) {
+  const z=Math.log2(scale*360/512);
+  if (chartPicker || z>=groundZoom) {
+    airportView=undefined;
+    airportHits=[];
+    return;
+  }
+  // Telemetry and tile updates often repaint an unchanged worldwide view.
+  const view=[w,h,ratio,...focus,scale,bearing,online,plan?.origin,plan?.destination].join("/");
+  if (airportView!==view) {
+    airportLayer ??= document.createElement("canvas");
+    airportLayer.width=Math.round(w*ratio);
+    airportLayer.height=Math.round(h*ratio);
+    const pen=airportLayer.getContext("2d");
+    pen.setTransform(ratio,0,0,ratio,0,0);
+    const colors=online ? ["#1252ad","#166ba9","#398799","#687899","#888888"] :
+                          ["#7ccfff","#60b4eb","#5aaab8","#8a9bb5","#888888"];
+    const groups=colors.map(()=>[]);
+    for (const point of airportsInView(w,h)) groups[point.tier].push(point);
+    // Draw every point, with major airports on top. Only text is thinned.
+    for (let tier=groups.length-1;tier>=0;tier--) {
+      const r=Math.max(.65,Math.min(5,z-2)-tier*.8);
+      pen.fillStyle=colors[tier];
+      pen.globalAlpha=z<5 && tier>1 ? .55 : 1;
+      for (const {x,y} of groups[tier]) {
+        if (r<2) pen.fillRect(x-r,y-r,2*r,2*r);
+        else {
+          pen.beginPath();pen.arc(x,y,r,0,2*Math.PI);pen.fill();
+          pen.strokeStyle="white";pen.lineWidth=1.2;pen.stroke();
+        }
+      }
+    }
+    airportHits=groups.flat();
+    pen.globalAlpha=1;
+    pen.font="bold 12px monospace";
+    pen.textAlign="center";pen.textBaseline="middle";pen.lineWidth=3;pen.lineJoin="round";
+    pen.strokeStyle=online?"#ffffffef":"#10202fec";
+    const placed=[];
+    const labelZoom=[4,6,8,9,10];
+    for (const point of airportHits) {
+      const {ident,x,y,tier}=point;
+      if (z<labelZoom[tier] || ident===plan?.origin || ident===plan?.destination) continue;
+      const half=pen.measureText(ident).width/2+4;
+      if (x<half || x>w-half || y<24 ||
+          placed.some(p=>Math.abs(x-p.x)<half+p.half && Math.abs(y-p.y)<28)) continue;
+      placed.push({x,y,half});
+      point.half=half;
+      pen.fillStyle=colors[tier];
+      pen.strokeText(ident,x,y-15);pen.fillText(ident,x,y-15);
+    }
+    airportView=view;
+  }
+  ctx.drawImage(airportLayer,0,0,w,h);
+}
+
+function airportAt(x,y) {
+  let best, distance=14;
+  for (const point of airportHits) {
+    const dx=Math.abs(point.x-x), dy=point.y-y;
+    if (point.half && dx<point.half && Math.abs(dy-15)<8) return point.ident;
+    if (dx>distance || Math.abs(dy)>distance) continue;
+    const d=Math.hypot(dx,dy);
+    if (d<distance) { best=point.ident; distance=d; }
+  }
+  return best;
+}
+
 function drawAirportLabels(online) {
   const z=Math.log2(scale*360/512);
-  if (z<11) return;
+  if (z<groundZoom) return;
   const sim=layout && !(online && layout.demo) ? layout : null;
   const osm=online ? osmLabels : null;
   const runways=sim?.runways.length ? sim.runways : osm?.runways??[];
@@ -407,6 +499,7 @@ function draw() {
     ctx.strokeStyle=color; ctx.lineWidth=size; ctx.stroke();
   }
   if (!online) drawOffline(w,h);
+  drawAirports(w,h,ratio,online);
   if (layout) drawLayout(online);
   drawAirportLabels(online);
   if (chartPicker) {
@@ -505,6 +598,11 @@ canvas.onpointerup=e=>{
   for (const {x,y,t,radius} of visibleTargets) {
     const distance=Math.hypot(x-e.offsetX,y-e.offsetY);
     if (distance<=Math.max(16,radius) && distance<nearest) {nearest=distance;selectedTarget=t.id;}
+  }
+  const handler=window.webkit?.messageHandlers?.airportTap;
+  if (handler && selectedTarget==null) {
+    const code=airportAt(e.offsetX,e.offsetY);
+    if (code) handler.postMessage(code);
   }
   updateTraffic(traffic);
 };

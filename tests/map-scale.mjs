@@ -7,14 +7,14 @@ const ctx = {
   save(){}, restore(){}, translate(){}, rotate(){}, scale(){}, stroke(){}, fill(){},
   measureText(){return {width:42}}, strokeText(){}, fillText(){}
 };
-const element = {clientWidth:900,clientHeight:600,append(){},getContext:()=>ctx};
+const element = {clientWidth:900,clientHeight:600,append(){},classList:{toggle(){}},getContext:()=>ctx};
 const page = createContext({
   document:{querySelector:()=>element,createElement:()=>element},
   WebSocket:class {}, ResizeObserver:class {observe(){}}, Path2D:class {lineTo(){} closePath(){}},
   URLSearchParams, location:{search:""}, fetch:()=>new Promise(()=>{}), setInterval(){}
 });
 const run = code => runInContext(code,page);
-for (const script of ["map/airport-stands","map/zuck-stands","map/positron","map/map","panel"]) {
+for (const script of ["map/airport-stands","map/airports","map/zuck-stands","map/positron","map/map","panel"]) {
   run(readFileSync(new URL("../windows-bridge/wwwroot/"+script+".js",import.meta.url),"utf8"));
 }
 run(`
@@ -248,3 +248,41 @@ run(`
 `);
 close(run("scale"),fallbackScale);
 console.log("Chart airport framing, procedure zoom, delayed layout and manual view passed");
+
+page.document.createElement=()=>({getContext:()=>({...ctx})});
+ctx.drawImage=()=>{};
+run(`
+  chartPicker=undefined;
+  canvas.clientWidth=900;
+  bearing=0;focus=[0,0];scale=1;
+  const world=[...airportsInView(900,600)];
+`);
+assert.ok(run("world.length")>80000);
+assert.equal(run("world.length"),run("Object.values(airportCells).flat().length"));
+assert.equal(run("new Set(world.map(p=>p.ident)).size"),run("world.length"));
+assert.deepEqual(Array.from(run("Array.from(new Set(world.map(p=>p.tier))).sort()")),[0,1,2,3,4]);
+run(`
+  focus=xy({lat:22.31184,lon:113.914862});bearing=67;scale=2**9*512/360;
+  drawAirports(900,600,2,false);
+  const hongKong=airportHits.find(p=>p.ident==="VHHH");
+`);
+close(run("hongKong.x"),450); close(run("hongKong.y"),300);
+assert.equal(run("airportAt(450,285)"),"VHHH");
+const taps=[];
+page.window.webkit={messageHandlers:{airportTap:{postMessage:code=>taps.push(code)}}};
+run(`
+  drag=[450,300,...focus];visibleTargets=[];
+  canvas.onpointerup({clientX:450,clientY:300,offsetX:450,offsetY:300});
+  drag=null;
+  updateMap({frame:null,airportCenter:[22.31184,113.914862],following:false,nearby:0,fit:0});
+`);
+assert.deepEqual(taps,["VHHH"]);
+assert.equal(run("airportHits.length"),0);
+assert.equal(run("bearing"),0);
+assert.ok(run("Math.log2(scale*360/512)")>=11);
+close(run("focus[0]"),113.914862);
+run("scale=2**10*512/360;drawAirports(900,600,1,true)");
+assert.equal(run("airportAt(450,300)"),"VHHH");
+run("chartPicker={};drawAirports(900,600,1,true)");
+assert.equal(run("airportHits.length"),0);
+console.log("OurAirports world coverage, rotation, taps, ground zoom and chart isolation passed");
