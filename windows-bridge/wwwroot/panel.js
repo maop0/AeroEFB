@@ -1,6 +1,6 @@
 "use strict";
 canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.8:1.25);};
-const metrics = [["IAS","kt"],["TAS","kt"],["GS","kt"],["ALT","ft"],["VS","ft/min"],["HDG","°M"],["MACH",""],["WIND","kt"]];
+const metrics = [["IAS","kt"],["TAS","kt"],["GS","kt"],["ALT IND","ft"],["VS","ft/min"],["HDG","°M"],["MACH",""],["WIND","kt"]];
 for (const [name, unit] of metrics) {
   const cell = document.createElement("div");
   cell.innerHTML = "<label>" + name + "</label><b>—</b><span>" + unit + "</span>";
@@ -34,7 +34,7 @@ async function showLayout(code, runway) {
 function render() {
   const p=plane, nav=p?.navigation;
   const d = v => Math.round(v).toString().padStart(3,"0");
-  const numbers=p?[p.speed.iasKt,p.speed.tasKt,p.speed.gsKt,p.position.altitudeFt,p.speed.verticalFpm,
+  const numbers=p?[p.speed.iasKt,p.speed.tasKt,p.speed.gsKt,p.position.indicatedFt,p.speed.verticalFpm,
     d(p.attitude.headingMagnetic),p.speed.mach.toFixed(2),d(p.environment.windDirection)+"°/"+Math.round(p.environment.windSpeedKt)]:[];
   document.querySelectorAll("#instruments b").forEach((el,i) => el.textContent=typeof numbers[i]==="number"?Math.round(numbers[i]):numbers[i]??"—");
   $("#flight").textContent = p ? [p.aircraft.callsign, p.aircraft.title].filter(Boolean).join("  ·  ") : "—";

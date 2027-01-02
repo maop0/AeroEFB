@@ -50,7 +50,6 @@ struct FlightDeck: View {
     @AppStorage("mapTraffic") private var showTraffic = true
     @State private var nearby = 0
     @AppStorage("showInstruments") private var showInstruments = true
-    @AppStorage("indicatedAltitude") private var indicated = false
     @State private var fit = 0
     private var plane: Telemetry? { bridge.frame }
     private var route: Plan? { bridge.plan }
@@ -104,7 +103,7 @@ struct FlightDeck: View {
         case .settings:
             SettingsPage(bridge: bridge, basemap: $basemap, orientation: $orientation,
                          trail: $trail, showTraffic: $showTraffic,
-                         showInstruments: $showInstruments, indicated: $indicated, isVisible: isVisible)
+                         showInstruments: $showInstruments, isVisible: isVisible)
         }
     }
 
@@ -140,7 +139,7 @@ struct FlightDeck: View {
     }
 
     private var instruments: Instruments {
-        Instruments(frame: plane, indicated: $indicated)
+        Instruments(frame: plane)
     }
 
     private func headerRow(inlineInstruments: Bool, compactDetails: Bool = false) -> some View {
@@ -304,11 +303,9 @@ private struct Instruments: View {
         let value: Double?
         let unit: String
         var format = "%.0f"
-        var action: (() -> Void)?
     }
 
     let frame: Telemetry?
-    @Binding var indicated: Bool
 
     var body: some View {
         grid(columns: 8)
@@ -319,9 +316,7 @@ private struct Instruments: View {
             .init(title: "IAS", value: frame?.speed.iasKt, unit: "kt"),
             .init(title: "TAS", value: frame?.speed.tasKt, unit: "kt"),
             .init(title: "GS", value: frame?.speed.gsKt, unit: "kt"),
-            .init(title: indicated ? "ALT IND" : "ALT MSL",
-                  value: indicated ? frame?.position.indicatedFt : frame?.position.altitudeFt,
-                  unit: "ft", action: { indicated.toggle() }),
+            .init(title: "ALT IND", value: frame?.position.indicatedFt, unit: "ft"),
             .init(title: "VS", value: frame?.speed.verticalFpm, unit: "fpm"),
             .init(title: "HDG", value: frame?.attitude.headingMagnetic, unit: "°M"),
             .init(title: "MACH", value: frame?.speed.mach, unit: "", format: "%.2f"),
@@ -329,23 +324,16 @@ private struct Instruments: View {
         ]
         return InstrumentGrid(columns: columns) {
             ForEach(readings, id: \.title) { reading in
-                if let action = reading.action {
-                    Button(action: action) { item(reading) }.buttonStyle(.plain)
-                } else {
-                    item(reading)
-                }
+                item(reading)
             }
         }.frame(maxWidth: .infinity)
     }
 
     private func item(_ reading: Reading) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 3) {
-                Text(reading.title)
-                if reading.action != nil { Image(systemName: "arrow.triangle.2.circlepath") }
-            }
-            .font(.caption2.bold())
-            .foregroundStyle(reading.action == nil ? Color.secondary : .accentColor)
+            Text(reading.title)
+                .font(.caption2.bold())
+                .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(reading.value.map { String(format: reading.format, $0) } ?? "—")
                     .font(.system(.headline, design: .rounded)).monospacedDigit()
@@ -416,7 +404,6 @@ private struct SettingsPage: View {
     @Binding var trail: Bool
     @Binding var showTraffic: Bool
     @Binding var showInstruments: Bool
-    @Binding var indicated: Bool
     let isVisible: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -478,13 +465,6 @@ private struct SettingsPage: View {
             GroupBox {
                 VStack(spacing: 12) {
                     Toggle("显示仪表栏", isOn: $showInstruments)
-                    Divider()
-                    LabeledContent("高度读数") {
-                        Picker("高度读数", selection: $indicated) {
-                            Text("海拔高度 (MSL)").tag(false)
-                            Text("指示高度 (IND)").tag(true)
-                        }.pickerStyle(.menu).disabled(!showInstruments).labelsHidden()
-                    }
                 }.padding(.top, 10)
             } label: {
                 Label("飞行仪表", systemImage: "gauge.with.dots.needle.50percent").foregroundStyle(.tint)
