@@ -10,7 +10,7 @@ using var pairing = options.Lan is { } address ? Pairing.Load(address,
 var app = BridgeHost.Build(options, pairing, options.Lan is null ? [] : [options.Lan]);
 app.Lifetime.ApplicationStarted.Register(() =>
 {
-    Console.WriteLine($"AeroEFB   {(options.Demo ? "DEMO × accelerated" : "MSFS 2024")}   仅供模拟飞行使用");
+    Console.WriteLine($"AeroEFB   {(options.Demo ? "DEMO × accelerated" : "MSFS 2024")}");
     var panel = $"http://127.0.0.1:{options.Port}/";
     Console.WriteLine($"本机仪表   {panel}");
     if (options.OpenPanel && OperatingSystem.IsWindows())

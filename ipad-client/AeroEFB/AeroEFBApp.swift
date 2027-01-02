@@ -125,7 +125,6 @@ struct FlightDeck: View {
                 Image(systemName: "airplane.circle.fill").font(.title).foregroundStyle(.cyan)
                 VStack(alignment: .leading) {
                     Text(plane?.aircraft.callsign.nonblank ?? "AeroEFB").font(.headline)
-                    Text("仅供模拟飞行").font(.caption2).foregroundStyle(.secondary)
                     if bridge.status?.mode == "demo" {
                         Text("DEMO · 加速").foregroundStyle(.orange).font(.caption.bold())
                     }
