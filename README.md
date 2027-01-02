@@ -211,3 +211,14 @@ swiftc ipad-client/AeroEFB/Models.swift ipad-client/AeroEFB/Pairing.swift tests/
 iPad 的卫星影像来自 Mapbox Satellite，地图内显示 Mapbox 标志与数据署名。标志取自 Mapbox GL JS 官方样式。 [Mapbox 署名指南](https://docs.mapbox.com/help/dive-deeper/attribution/)
 
 离线底图 `land.json` 来自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按多边形环提取并保留四位小数，遵循其[公共领域条款](https://www.naturalearthdata.com/about/terms-of-use/)。
+
+## Mac 与 Windows 自动同步
+
+在各自的仓库根目录执行一次安装命令。先确认本机能用 `git fetch origin` 访问 GitHub。
+
+- macOS 运行 `sh tools/sync/install-mac.sh`。
+- Windows 安装 Git for Windows 后，在 PowerShell 运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\sync\install-windows.ps1`。
+
+登录期间每分钟检查一次。仅在 main 分支干净且能快进时更新。遇到本地修改、未跟踪文件、分支分叉或正在进行的合并等情况会跳过，下次自动重试。后台不提交、不推送。Codex 按 AGENTS.md 完成提交和推送，手动编辑时需自行提交并推送。安装程序复制同步脚本，脚本更新后需重新安装。
+
+用 `git rev-parse --git-path aero-sync.log` 查看最近一次运行的日志路径。停用时在 Mac 运行 `launchctl bootout "gui/$(id -u)/com.aeroefb.sync" && rm ~/Library/LaunchAgents/com.aeroefb.sync.plist`，在 Windows 运行 `Unregister-ScheduledTask AeroEFB-Sync`。
