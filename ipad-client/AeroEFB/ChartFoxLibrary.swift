@@ -391,7 +391,17 @@ private struct ChartPositionView: View {
     let fileID: String
     let airport: String
     @EnvironmentObject private var bridge: Bridge
-    @State private var ends: [Bridge.RunwayEnd] = []
+    @State private var layout: [Bridge.ChartLine] = []
+    @State private var loading = false
+    @State private var draft: [ChartFix] = []
+    private var ends: [Bridge.RunwayEnd] {
+        layout.filter { $0.runway }.flatMap { [$0.start, $0.end] }
+            .filter { !$0.name.isEmpty }.sorted { $0.name < $1.name }
+    }
+    private var preview: ChartTransform? {
+        guard draft.count == 2, let page else { return nil }
+        return ChartTransform(draft[0], draft[1], bounds: page.bounds(for: .mediaBox))
+    }
     let plane: Telemetry?
     @MainActor private final class Reader: ObservableObject {
         let view = PDFView()
@@ -421,7 +431,13 @@ private struct ChartPositionView: View {
 
     var body: some View {
         HStack {
-            if calibrating {
+            if preview != nil {
+                Text(loading ? "读取 MSFS 布局…" : layout.isEmpty ? "无 MSFS 布局，无法核对" : "紫色跑道 · 青色滑行道")
+                Spacer()
+                Button("取消") { cancel() }
+                Button("重选") { draft = []; first = nil }
+                Button("保存") { saveDraft() }.disabled(loading)
+            } else if calibrating {
                 Text("点选第\(first == nil ? 1 : 2)个参考点，或用十字对准")
                 Spacer()
                 Button("取消") { cancel() }
@@ -430,6 +446,13 @@ private struct ChartPositionView: View {
                 Label(status, systemImage: "airplane")
                 Spacer()
                 if manual {
+                    Button("核对") {
+                        if let data = UserDefaults.standard.data(forKey: key),
+                           let saved = try? JSONDecoder().decode([ChartFix].self, from: data) {
+                            draft = saved
+                            calibrating = true
+                        }
+                    }
                     Button("清除校准") {
                         UserDefaults.standard.removeObject(forKey: key)
                         loadPage()
@@ -439,19 +462,26 @@ private struct ChartPositionView: View {
             }
         }.font(.subheadline)
         if let error { Text(error).font(.caption).foregroundStyle(.orange) }
-        FoxPDF(pdf: pdf, document: document, page: page, transform: transform,
+        if calibrating {
+            Text(draft.isEmpty ? "放大后选跑道中线与端边的交点，避开编号、内移入口和防吹坪。也可选已知坐标点。" :
+                 "放大核对远处的滑行道交叉口和其他跑道。若线条错位，请重选参考点。")
+                .font(.caption)
+        }
+        FoxPDF(pdf: pdf, document: document, page: page, transform: preview ?? transform,
+               lines: draft.isEmpty ? [] : layout,
                plane: calibrating ? nil : plane)
             .simultaneousGesture(SpatialTapGesture().onEnded { tap in
-                if calibrating { selectPoint(tap.location) }
+                if calibrating && draft.isEmpty { selectPoint(tap.location) }
             })
             .task(id: calibrating) {
-                ends = []
+                layout = []
                 guard calibrating else { return }
-                let result = await bridge.runwayEnds(at: airport)
-                if !Task.isCancelled { ends = result }
+                loading = true
+                let result = await bridge.chartLayout(at: airport)
+                if !Task.isCancelled { layout = result; loading = false }
             }
             .overlay {
-                if calibrating {
+                if calibrating && draft.isEmpty {
                     Image(systemName: "plus").font(.title).foregroundStyle(.red)
                         .shadow(color: .white, radius: 1).allowsHitTesting(false)
                 }
@@ -470,7 +500,7 @@ private struct ChartPositionView: View {
                 NavigationStack {
                     Form {
                         if !ends.isEmpty {
-                            Section("MSFS · \(airport) 跑道端（请点选跑道铺装端中心）") {
+                            Section("MSFS · \(airport) 跑道几何端点（编号仅用于区分方向）") {
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))]) {
                                     ForEach(ends.indices, id: \.self) { i in
                                         Button(ends[i].name) {
@@ -515,6 +545,7 @@ private struct ChartPositionView: View {
     }
 
     private func cancel() {
+        draft = []
         first = nil
         editing = false
         calibrating = false
@@ -534,6 +565,14 @@ private struct ChartPositionView: View {
         editing = true
     }
 
+    private func saveDraft() {
+        guard let result = preview, let data = try? JSONEncoder().encode(draft) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+        transform = result
+        manual = true
+        cancel()
+    }
+
     private func savePoint() {
         guard let page, let lat = Double(latitude), let lon = Double(longitude),
               abs(lat) < 90, abs(lon) <= 180 else {
@@ -542,15 +581,13 @@ private struct ChartPositionView: View {
         }
         let fix = ChartFix(lat: lat, lon: lon, point: target)
         if let first {
-            guard let result = ChartTransform(first, fix, bounds: page.bounds(for: .mediaBox)),
-                  let data = try? JSONEncoder().encode([first, fix]) else {
+            guard ChartTransform(first, fix, bounds: page.bounds(for: .mediaBox)) != nil else {
                 error = "两点过近，请重新选点或检查坐标"
                 return
             }
-            UserDefaults.standard.set(data, forKey: key)
-            transform = result
-            manual = true
-            cancel()
+            draft = [first, fix]
+            editing = false
+            error = nil
         } else {
             self.first = fix
             editing = false
@@ -564,6 +601,7 @@ private struct FoxPDF: UIViewRepresentable {
     let document: PDFDocument
     let page: PDFPage?
     let transform: ChartTransform?
+    let lines: [Bridge.ChartLine]
     let plane: Telemetry?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -573,6 +611,8 @@ private struct FoxPDF: UIViewRepresentable {
         pdf.document = document
         pdf.autoScales = true
         pdf.clipsToBounds = true
+        pdf.layer.addSublayer(context.coordinator.taxi)
+        pdf.layer.addSublayer(context.coordinator.runways)
         pdf.addSubview(context.coordinator.icon)
         return pdf
     }
@@ -583,11 +623,15 @@ private struct FoxPDF: UIViewRepresentable {
 
     static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
         coordinator.link?.invalidate()
+        coordinator.taxi.removeFromSuperlayer()
+        coordinator.runways.removeFromSuperlayer()
         coordinator.icon.removeFromSuperview()
     }
 
     @MainActor final class Coordinator: NSObject {
         let icon = UIImageView(image: UIImage(systemName: "airplane"))
+        let taxi = CAShapeLayer()
+        let runways = CAShapeLayer()
         var link: CADisplayLink?
         private weak var pdf: PDFView?
         private weak var page: PDFPage?
@@ -612,7 +656,23 @@ private struct FoxPDF: UIViewRepresentable {
                 reader.transform?.marker(lat: $0.position.lat, lon: $0.position.lon,
                                          heading: $0.attitude.headingTrue)
             }
-            if marker == nil {
+            // Leaving the preview clears both paths before a new pair is selected.
+            if reader.lines.isEmpty || reader.transform == nil {
+                taxi.path = nil
+                runways.path = nil
+            } else if taxi.path == nil, let fit = reader.transform {
+                let apron = CGMutablePath()
+                let strips = CGMutablePath()
+                for line in reader.lines {
+                    let path = line.runway ? strips : apron
+                    path.move(to: fit.project(lat: line.start.lat, lon: line.start.lon))
+                    path.addLine(to: fit.project(lat: line.end.lat, lon: line.end.lon))
+                }
+                taxi.path = apron
+                runways.path = strips
+            }
+            icon.isHidden = marker == nil
+            if marker == nil && taxi.path == nil {
                 link?.invalidate()
                 link = nil
                 icon.isHidden = true
@@ -626,7 +686,26 @@ private struct FoxPDF: UIViewRepresentable {
 
         // PDFKit can pan and pinch between telemetry updates.
         @objc private func drawMarker() {
-            guard let pdf, let page, let marker else { icon.isHidden = true; return }
+            guard let pdf, let page else { icon.isHidden = true; return }
+            if taxi.path != nil {
+                // Apply PDFKit's page rotation, pan and zoom without rebuilding the paths.
+                let p = pdf.convert(CGPoint.zero, from: page)
+                let x = pdf.convert(CGPoint(x: 1, y: 0), from: page)
+                let y = pdf.convert(CGPoint(x: 0, y: 1), from: page)
+                let matrix = CGAffineTransform(a: x.x-p.x, b: x.y-p.y, c: y.x-p.x, d: y.y-p.y, tx: p.x, ty: p.y)
+                let scale = max(0.001, hypot(matrix.a, matrix.b))
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                for layer in [taxi, runways] {
+                    layer.fillColor = nil
+                    layer.strokeColor = (layer === taxi ? UIColor.systemTeal : UIColor.systemPurple).cgColor
+                    layer.opacity = 0.72
+                    layer.lineWidth = (layer === taxi ? 1.5 : 3) / scale
+                    layer.setAffineTransform(matrix)
+                }
+                CATransaction.commit()
+            }
+            guard let marker else { return }
             let center = pdf.convert(marker.center, from: page)
             let nose = pdf.convert(marker.nose, from: page)
             icon.isHidden = !pdf.bounds.contains(center)

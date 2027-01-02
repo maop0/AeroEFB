@@ -65,7 +65,12 @@ final class Bridge: ObservableObject {
         let lat, lon: Double
     }
 
-    func runwayEnds(at airport: String) async -> [RunwayEnd] {
+    struct ChartLine {
+        let start, end: RunwayEnd
+        let runway: Bool
+    }
+
+    func chartLayout(at airport: String) async -> [ChartLine] {
         guard let session, let pairing, status?.mode == "msfs",
               let code = ChartFoxSession.icao(airport),
               let (data, response) = try? await session.data(for: pairing.request("airports/\(code)/layout")),
@@ -73,18 +78,20 @@ final class Bridge: ObservableObject {
               let layout = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               layout["source"] as? String == "MSFS", layout["icao"] as? String == code,
               let features = layout["features"] as? [[String: Any]] else { return [] }
-        var ends = [RunwayEnd]()
+        var lines = [ChartLine]()
         for feature in features {
             guard let properties = feature["properties"] as? [String: Any],
-                  properties["kind"] as? String == "runway",
-                  let names = (properties["name"] as? String)?.split(separator: "/"), names.count == 2,
+                  let kind = properties["kind"] as? String, kind == "runway" || kind == "taxi",
                   let geometry = feature["geometry"] as? [String: Any],
-                  let points = geometry["coordinates"] as? [[Double]], points.count == 2 else { continue }
-            for (name, point) in zip(names, points) where point.count == 2 {
-                ends.append(RunwayEnd(name: String(name), lat: point[1], lon: point[0]))
+                  let points = geometry["coordinates"] as? [[Double]], points.count == 2,
+                  points.allSatisfy({ $0.count == 2 && abs($0[0]) <= 180 && abs($0[1]) < 90 }) else { continue }
+            let names = (properties["name"] as? String ?? "").components(separatedBy: "/")
+            func endpoint(_ i: Int) -> RunwayEnd {
+                RunwayEnd(name: names.count == 2 ? names[i] : "", lat: points[i][1], lon: points[i][0])
             }
+            lines.append(ChartLine(start: endpoint(0), end: endpoint(1), runway: kind == "runway"))
         }
-        return ends.sorted { $0.name < $1.name }
+        return lines
     }
 
     func disconnect() {
