@@ -186,3 +186,14 @@ assert.deepEqual(page.transportationLayers.map(l=>l.filter),[
   ...shieldIds.map(()=>shieldFilter),roadNameFilter
 ]);
 console.log("Jet bridge road shields are suppressed without changing road name labels");
+
+for (const bearing of [0, 19, 90, 270]) {
+  run("focus=xy({lat:22.3216,lon:179.99});scale=8500;bearing="+bearing);
+  for (const [x,y] of [[0,0],[450,300],[789,543]]) {
+    const point=run("chartCoordinate("+x+","+y+")");
+    const [u,v]=run("loc(xy({lat:"+point[0]+",lon:"+point[1]+"}))");
+    close(u,x);
+    close(v,y);
+  }
+}
+console.log("Chart picker coordinate round trips passed");

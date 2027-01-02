@@ -22,11 +22,20 @@ struct MovingMap: UIViewRepresentable {
     var nearbyRequest: Int
     var isVisible: Bool
 
+    struct Calibration {
+        let center: Bridge.ChartCenter?
+        let points: [Bridge.ChartCenter]
+        let pending: Bridge.ChartCenter?
+        let select: (Bridge.ChartCenter) -> Void
+    }
+    var calibration: Calibration? = nil
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "panned")
+        if calibration != nil { config.userContentController.add(context.coordinator, name: "chartTap") }
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.scrollView.isScrollEnabled = false
@@ -55,6 +64,7 @@ struct MovingMap: UIViewRepresentable {
 
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
         web.configuration.userContentController.removeScriptMessageHandler(forName: "panned")
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "chartTap")
         web.navigationDelegate = nil
     }
 
@@ -130,6 +140,10 @@ struct MovingMap: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "chartTap", let value = message.body as? [Double],
+               value.count == 2, abs(value[0]) <= 85, abs(value[1]) <= 180 {
+                current?.calibration?.select(.init(lat: value[0], lon: value[1]))
+            }
             if message.name == "panned" { current?.following = false }
         }
 
@@ -160,6 +174,13 @@ struct MovingMap: UIViewRepresentable {
                     } else {
                         state["satellite"] = NSNull()
                     }
+                }
+                if let calibration = view.calibration {
+                    var pins = calibration.points.map { [$0.lat, $0.lon] }
+                    if let pending = calibration.pending { pins.append([pending.lat, pending.lon]) }
+                    state["pins"] = pins
+                    state["paired"] = calibration.points.count
+                    if let center = calibration.center { state["center"] = [center.lat, center.lon] }
                 }
                 // Omit unchanged, potentially large arrays on telemetry updates.
                 if sentPlan != view.plan { state["plan"] = try json(view.plan) }

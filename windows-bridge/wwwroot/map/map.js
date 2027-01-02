@@ -21,7 +21,13 @@ function loc([lon,y]) {
   const [x,dy]=rotate(wrap(lon-focus[0])*scale,(focus[1]-y)*scale,-bearing);
   return [width()/2+x,height()/2+dy];
 }
+let chartPicker;
 const basemap = createBasemap(draw);
+
+function chartCoordinate(x,y) {
+  const [dx,dy]=rotate(x-width()/2,y-height()/2,bearing);
+  return [unmerc(focus[1]-dy/scale),wrap(focus[0]+dx/scale)];
+}
 
 function setPlan(value) {
   plan = value;
@@ -378,6 +384,19 @@ function draw() {
   if (!online) drawOffline(w,h);
   if (layout) drawLayout(online);
   drawAirportLabels(online);
+  if (chartPicker) {
+    ctx.save();
+    ctx.font="bold 13px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    chartPicker.pins.forEach(([lat,lon],i)=>{
+      const [x,y]=loc(xy({lat,lon}));
+      ctx.beginPath(); ctx.arc(x,y,11,0,2*Math.PI);
+      ctx.fillStyle=i<chartPicker.paired?"#007aff":"#e67700"; ctx.fill();
+      ctx.lineWidth=1; ctx.strokeStyle="white"; ctx.stroke();
+      ctx.fillStyle="white"; ctx.fillText(String(i+1),x,y);
+    });
+    ctx.restore();
+    return;
+  }
   const fixes = layout && mode!=="fit" ? [] : plan?.waypoints || [], next = plane?.navigation?.index;
   const direct=plane?.navigation?.method==="DIR EST" && fixes[next]?.ident===plane.navigation.ident;
   fixes.forEach((f,i) => {
@@ -425,10 +444,12 @@ function draw() {
 }
 $("#target").onclick=()=>{selectedTarget=undefined;updateTraffic(traffic);};
 function zoom(amount){
+  if (chartPicker) chartPicker.moved=true;
   if(mode==="fit")mode="pan";
   scale=Math.min(260000,Math.max(layout?500:width()/355,scale*amount));draw();
 }
 function panMap(dx,dy,origin=focus) {
+  if (chartPicker) chartPicker.moved=true;
   const [x,y]=rotate(dx,dy,bearing);
   if (mode==="follow") window.webkit?.messageHandlers?.panned?.postMessage(true);
   mode="pan";
@@ -449,6 +470,10 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointerup=e=>{
   if (!drag || Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>5) return;
+  if (chartPicker) {
+    window.webkit?.messageHandlers?.chartTap?.postMessage(chartCoordinate(e.offsetX,e.offsetY));
+    return;
+  }
   let nearest=Infinity;
   selectedTarget=undefined;
   for (const {x,y,t,radius} of visibleTargets) {

@@ -1,6 +1,5 @@
 import AuthenticationServices
 import PDFKit
-import MapKit
 import CryptoKit
 import SwiftUI
 
@@ -392,7 +391,7 @@ private struct ChartPositionView: View {
     let fileID: String
     let airport: String
     @State private var matches: [ChartFix] = []
-    @State private var pending: CLLocationCoordinate2D?
+    @State private var pending: Bridge.ChartCenter?
     let plane: Telemetry?
     @MainActor private final class Reader: ObservableObject {
         let view = PDFView()
@@ -469,7 +468,7 @@ private struct ChartPositionView: View {
                     if calibrating { pair(tap.location) }
                 })
         }
-        .onChange(of: pending?.latitude) { _, _ in if pending != nil { error = nil } }
+        .onChange(of: pending?.lat) { _, _ in if pending != nil { error = nil } }
         .onAppear { loadPage() }
         .onReceive(NotificationCenter.default.publisher(for: .PDFViewPageChanged, object: pdf)) { _ in
             guard let current = pdf.currentPage else { return }
@@ -482,8 +481,8 @@ private struct ChartPositionView: View {
         }
     }
 
-    private func coordinate(_ fix: ChartFix) -> CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: fix.lat, longitude: fix.lon)
+    private func coordinate(_ fix: ChartFix) -> Bridge.ChartCenter {
+        Bridge.ChartCenter(lat: fix.lat, lon: fix.lon)
     }
 
     private func loadPage() {
@@ -518,7 +517,7 @@ private struct ChartPositionView: View {
             error = "请点在当前航图页内"
             return
         }
-        let fix = ChartFix(lat: pending.latitude, lon: pending.longitude, point: point)
+        let fix = ChartFix(lat: pending.lat, lon: pending.lon, point: point)
         guard matches.allSatisfy({ ChartTransform($0, fix, bounds: bounds) != nil }) else {
             error = "选点过近，请在左图和右图重选相距更远的点"
             return
@@ -540,43 +539,29 @@ private struct ChartPositionView: View {
 private struct CalibrationMap: View {
     let airport: String
     let plane: Telemetry?
-    let points: [CLLocationCoordinate2D]
-    @Binding var pending: CLLocationCoordinate2D?
+    let points: [Bridge.ChartCenter]
+    @Binding var pending: Bridge.ChartCenter?
     @EnvironmentObject private var bridge: Bridge
-    @State private var camera: MapCameraPosition = .automatic
-
-    private func focus(_ lat: Double, _ lon: Double) {
-        camera = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-                                            latitudinalMeters: 6500, longitudinalMeters: 6500))
-    }
+    @State private var center: Bridge.ChartCenter?
+    @State private var satellite = false
 
     var body: some View {
-        MapReader { proxy in
-            Map(position: $camera, interactionModes: [.pan, .zoom]) {
-                ForEach(points.indices, id: \.self) { i in
-                    Annotation("", coordinate: points[i]) { pin(i + 1, .blue) }
-                }
-                if let pending {
-                    Annotation("", coordinate: pending) { pin(points.count + 1, .orange) }
+        MovingMap(frame: nil, plan: nil, following: .constant(false), orientation: .north,
+                  basemap: satellite ? .satellite : .standard, fitRequest: 0, showTrail: false,
+                  traffic: nil, showTraffic: false, nearbyRequest: 0, isVisible: true,
+                  calibration: .init(center: center, points: points, pending: pending) { point in
+                      if points.count < 3 { pending = point }
+                  })
+            .overlay(alignment: .topTrailing) {
+                Button(satellite ? "标准图" : "卫星图") { satellite.toggle() }
+                    .buttonStyle(.borderedProminent).padding(8)
+            }
+            .task(id: airport) {
+                if let plane { center = .init(lat: plane.position.lat, lon: plane.position.lon) }
+                if let result = await bridge.chartCenter(at: airport), !Task.isCancelled {
+                    center = result
                 }
             }
-            .mapStyle(.imagery(elevation: .flat))
-            .onTapGesture { location in
-                guard points.count < 3, let value = proxy.convert(location, from: .local) else { return }
-                pending = value
-            }
-        }.task(id: airport) {
-            if let plane { focus(plane.position.lat, plane.position.lon) }
-            guard let center = await bridge.chartCenter(at: airport), !Task.isCancelled,
-                  !camera.positionedByUser, points.isEmpty, pending == nil else { return }
-            focus(center.lat, center.lon)
-        }
-    }
-
-    private func pin(_ number: Int, _ color: Color) -> some View {
-        Text("\(number)").font(.caption.bold()).foregroundStyle(.white)
-            .frame(width: 22, height: 22).background(color, in: Circle())
-            .overlay(Circle().stroke(.white, lineWidth: 1)).allowsHitTesting(false)
     }
 }
 
