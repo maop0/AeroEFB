@@ -268,6 +268,13 @@ run(`
 `);
 close(run("hongKong.x"),450); close(run("hongKong.y"),300);
 assert.equal(run("airportAt(450,285)"),"VHHH");
+run(`
+  setPlan({waypoints:[{ident:"FIX",lat:22.31184,lon:113.914862}]});
+  drawAirports(900,600,2,false);
+`);
+assert.equal(run('airportHits.find(p=>p.ident==="VHHH").half'),undefined,"Reserve space for the route label");
+assert.equal(run("airportAt(450,300)"),"VHHH","Keep the point selectable");
+run("setPlan(null)");
 const taps=[];
 page.window.webkit={messageHandlers:{airportTap:{postMessage:code=>taps.push(code)}}};
 run(`

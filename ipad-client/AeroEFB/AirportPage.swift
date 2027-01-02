@@ -7,6 +7,7 @@ struct AirportPage: View {
     let showMap: (Double, Double) -> Void
     @AppStorage("airports.last") private var last = ""
     @State private var input = ""
+    @State private var submitted: String?
     @State private var results: [Airport] = []
     @State private var details: Airport.Details?
     @State private var loading = false
@@ -30,7 +31,10 @@ struct AirportPage: View {
                 TextField("机场代码、名称或城市，如 ZUCK、HKG", text: $input)
                     .textFieldStyle(.plain).autocorrectionDisabled().textInputAutocapitalization(.characters)
                     .focused($focused).submitLabel(.search)
-                    .onSubmit { if !loading, let match = results.first { choose(match.id) } }
+                    .onSubmit {
+                        if loading { submitted = query }
+                        else if let match = results.first { choose(match.id) }
+                    }
                 if !input.isEmpty {
                     Button { input = "" } label: {
                         Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
@@ -84,6 +88,7 @@ struct AirportPage: View {
     }
 
     private func lookup() async {
+        if submitted != query { submitted = nil }
         loading = true
         message = nil
         results = []
@@ -95,6 +100,7 @@ struct AirportPage: View {
                 let found = try await OurAirports.shared.search(query)
                 try Task.checkCancellation()
                 results = found
+                if submitted == query, let match = found.first { choose(match.id) }
                 if found.isEmpty { message = "未找到匹配的机场" }
             } else if !current.isEmpty {
                 let value = try await OurAirports.shared.details(current)

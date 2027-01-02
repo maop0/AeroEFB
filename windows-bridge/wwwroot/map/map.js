@@ -55,6 +55,7 @@ function frameChartAirport({center, bounds, isProcedure}, w, h) {
 
 function setPlan(value) {
   plan = value;
+  airportView=undefined;
   legs = (plan?.waypoints || []).map((f,i,all)=>i ? greatCircle(all[i-1],f) : []);
 }
 
@@ -198,7 +199,7 @@ function drawAirports(w,h,ratio,online) {
     return;
   }
   // Telemetry and tile updates often repaint an unchanged worldwide view.
-  const view=[w,h,ratio,...focus,scale,bearing,online,plan?.origin,plan?.destination].join("/");
+  const view=[w,h,ratio,...focus,scale,bearing,online,!!layout].join("/");
   if (airportView!==view) {
     airportLayer ??= document.createElement("canvas");
     airportLayer.width=Math.round(w*ratio);
@@ -211,23 +212,29 @@ function drawAirports(w,h,ratio,online) {
     for (const point of airportsInView(w,h)) groups[point.tier].push(point);
     // Draw every point, with major airports on top. Only text is thinned.
     for (let tier=groups.length-1;tier>=0;tier--) {
-      const r=Math.max(.65,Math.min(5,z-2)-tier*.8);
+      const r=Math.max(.65,Math.min(5,z-2)-tier*.95);
       pen.fillStyle=colors[tier];
       pen.globalAlpha=z<5 && tier>1 ? .55 : 1;
       for (const {x,y} of groups[tier]) {
         if (r<2) pen.fillRect(x-r,y-r,2*r,2*r);
         else {
           pen.beginPath();pen.arc(x,y,r,0,2*Math.PI);pen.fill();
-          pen.strokeStyle="white";pen.lineWidth=1.2;pen.stroke();
+          pen.strokeStyle=online || tier<2 ? "white" : "#132c43";
+          pen.lineWidth=tier<2 ? 1.2 : .8;pen.stroke();
         }
       }
     }
     airportHits=groups.flat();
     pen.globalAlpha=1;
-    pen.font="bold 12px monospace";
+    pen.font="bold 12px Arial, sans-serif";
     pen.textAlign="center";pen.textBaseline="middle";pen.lineWidth=3;pen.lineJoin="round";
     pen.strokeStyle=online?"#ffffffef":"#10202fec";
-    const placed=[];
+    // Flight plan labels are drawn last. Reserve space for them first.
+    const fixes=layout && mode!=="fit" ? [] : plan?.waypoints ?? [];
+    const placed=fixes.map(f=>{
+      const [x,y]=loc(xy(f));
+      return {x,y,half:34};
+    });
     const labelZoom=[4,6,8,9,10];
     for (const point of airportHits) {
       const {ident,x,y,tier}=point;
