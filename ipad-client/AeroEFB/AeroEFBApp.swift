@@ -316,7 +316,7 @@ private struct Instruments: View {
             .init(title: "IAS", value: frame?.speed.iasKt, unit: "kt"),
             .init(title: "TAS", value: frame?.speed.tasKt, unit: "kt"),
             .init(title: "GS", value: frame?.speed.gsKt, unit: "kt"),
-            .init(title: "ALT IND", value: frame?.position.indicatedFt, unit: "ft"),
+            .init(title: "ALT", value: frame?.position.indicatedFt, unit: "ft"),
             .init(title: "VS", value: frame?.speed.verticalFpm, unit: "fpm"),
             .init(title: "HDG", value: frame?.attitude.headingMagnetic, unit: "°M"),
             .init(title: "MACH", value: frame?.speed.mach, unit: "", format: "%.2f"),

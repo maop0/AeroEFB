@@ -1,6 +1,6 @@
 "use strict";
 canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?.8:1.25);};
-const metrics = [["IAS","kt"],["TAS","kt"],["GS","kt"],["ALT IND","ft"],["VS","ft/min"],["HDG","°M"],["MACH",""],["WIND","kt"]];
+const metrics = [["IAS","kt"],["TAS","kt"],["GS","kt"],["ALT","ft"],["VS","ft/min"],["HDG","°M"],["MACH",""],["WIND","kt"]];
 for (const [name, unit] of metrics) {
   const cell = document.createElement("div");
   cell.innerHTML = "<label>" + name + "</label><b>—</b><span>" + unit + "</span>";
