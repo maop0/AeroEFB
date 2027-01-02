@@ -543,19 +543,14 @@ private struct CalibrationMap: View {
     @Binding var pending: Bridge.ChartCenter?
     @EnvironmentObject private var bridge: Bridge
     @State private var center: Bridge.ChartCenter?
-    @State private var satellite = false
 
     var body: some View {
         MovingMap(frame: nil, plan: nil, following: .constant(false), orientation: .north,
-                  basemap: satellite ? .satellite : .standard, fitRequest: 0, showTrail: false,
+                  basemap: .standard, fitRequest: 0, showTrail: false,
                   traffic: nil, showTraffic: false, nearbyRequest: 0, isVisible: true,
                   calibration: .init(center: center, points: points, pending: pending) { point in
                       if points.count < 3 { pending = point }
                   })
-            .overlay(alignment: .topTrailing) {
-                Button(satellite ? "标准图" : "卫星图") { satellite.toggle() }
-                    .buttonStyle(.borderedProminent).padding(8)
-            }
             .task(id: airport) {
                 if let plane { center = .init(lat: plane.position.lat, lon: plane.position.lon) }
                 if let result = await bridge.chartCenter(at: airport), !Task.isCancelled {
