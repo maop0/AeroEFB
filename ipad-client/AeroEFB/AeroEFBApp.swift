@@ -7,6 +7,7 @@ struct AeroEFBApp: App {
     var body: some Scene {
         WindowGroup {
             FlightDeck(bridge: bridge)
+                .environmentObject(bridge)
                 .environmentObject(chartFox)
                 .preferredColorScheme(.dark)
                 .tint(.cyan)

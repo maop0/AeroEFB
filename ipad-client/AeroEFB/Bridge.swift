@@ -60,6 +60,33 @@ final class Bridge: ObservableObject {
         if let stored = Pairing.saved() { connect(stored) }
     }
 
+    struct RunwayEnd {
+        let name: String
+        let lat, lon: Double
+    }
+
+    func runwayEnds(at airport: String) async -> [RunwayEnd] {
+        guard let session, let pairing, status?.mode == "msfs",
+              let code = ChartFoxSession.icao(airport),
+              let (data, response) = try? await session.data(for: pairing.request("airports/\(code)/layout")),
+              (response as? HTTPURLResponse)?.statusCode == 200, session === self.session,
+              let layout = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              layout["source"] as? String == "MSFS", layout["icao"] as? String == code,
+              let features = layout["features"] as? [[String: Any]] else { return [] }
+        var ends = [RunwayEnd]()
+        for feature in features {
+            guard let properties = feature["properties"] as? [String: Any],
+                  properties["kind"] as? String == "runway",
+                  let names = (properties["name"] as? String)?.split(separator: "/"), names.count == 2,
+                  let geometry = feature["geometry"] as? [String: Any],
+                  let points = geometry["coordinates"] as? [[Double]], points.count == 2 else { continue }
+            for (name, point) in zip(names, points) where point.count == 2 {
+                ends.append(RunwayEnd(name: String(name), lat: point[1], lon: point[0]))
+            }
+        }
+        return ends.sorted { $0.name < $1.name }
+    }
+
     func disconnect() {
         worker?.cancel()
         worker = nil

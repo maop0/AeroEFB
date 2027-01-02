@@ -334,7 +334,7 @@ private struct FoxReader: View {
                 }.accessibilityLabel("在 ChartFox 打开")
             }
             if let document {
-                ChartPositionView(document: document, fileID: fileID, plane: plane)
+                ChartPositionView(document: document, fileID: fileID, airport: airport, plane: plane)
             } else if let message {
                 Spacer()
                 Text(message).multilineTextAlignment(.center)
@@ -389,6 +389,9 @@ private struct FoxReader: View {
 private struct ChartPositionView: View {
     let document: PDFDocument
     let fileID: String
+    let airport: String
+    @EnvironmentObject private var bridge: Bridge
+    @State private var ends: [Bridge.RunwayEnd] = []
     let plane: Telemetry?
     @MainActor private final class Reader: ObservableObject {
         let view = PDFView()
@@ -419,10 +422,10 @@ private struct ChartPositionView: View {
     var body: some View {
         HStack {
             if calibrating {
-                Text("将十字对准第\(first == nil ? 1 : 2)个已知点")
+                Text("点选第\(first == nil ? 1 : 2)个参考点，或用十字对准")
                 Spacer()
                 Button("取消") { cancel() }
-                Button("选取此点") { selectPoint() }.buttonStyle(.bordered)
+                Button("选取中心") { selectPoint(CGPoint(x: pdf.bounds.midX, y: pdf.bounds.midY)) }.buttonStyle(.bordered)
             } else {
                 Label(status, systemImage: "airplane")
                 Spacer()
@@ -438,6 +441,15 @@ private struct ChartPositionView: View {
         if let error { Text(error).font(.caption).foregroundStyle(.orange) }
         FoxPDF(pdf: pdf, document: document, page: page, transform: transform,
                plane: calibrating ? nil : plane)
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                if calibrating { selectPoint(tap.location) }
+            })
+            .task(id: calibrating) {
+                ends = []
+                guard calibrating else { return }
+                let result = await bridge.runwayEnds(at: airport)
+                if !Task.isCancelled { ends = result }
+            }
             .overlay {
                 if calibrating {
                     Image(systemName: "plus").font(.title).foregroundStyle(.red)
@@ -457,6 +469,18 @@ private struct ChartPositionView: View {
             .sheet(isPresented: $editing) {
                 NavigationStack {
                     Form {
+                        if !ends.isEmpty {
+                            Section("MSFS · \(airport) 跑道端（请点选跑道铺装端中心）") {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))]) {
+                                    ForEach(ends.indices, id: \.self) { i in
+                                        Button(ends[i].name) {
+                                            latitude = String(ends[i].lat)
+                                            longitude = String(ends[i].lon)
+                                        }.buttonStyle(.bordered)
+                                    }
+                                }
+                            }
+                        }
                         Section("十进制度 · 南纬和西经用负数") {
                             TextField("纬度", text: $latitude)
                             TextField("经度", text: $longitude)
@@ -497,9 +521,9 @@ private struct ChartPositionView: View {
         error = nil
     }
 
-    private func selectPoint() {
+    private func selectPoint(_ location: CGPoint) {
         guard let page else { return }
-        target = pdf.convert(CGPoint(x: pdf.bounds.midX, y: pdf.bounds.midY), to: page)
+        target = pdf.convert(location, to: page)
         guard page.bounds(for: .mediaBox).contains(target) else {
             error = "请缩放或移动航图，让十字落在本页内"
             return
