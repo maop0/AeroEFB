@@ -54,6 +54,25 @@ struct ChartFoxTests {
         precondition(ChartTransform(first, first, bounds: bounds) == nil)
         let close = ChartFix(lat: 60.1, lon: 179.9, point: CGPoint(x: 301, y: 101))
         precondition(ChartTransform(first, close, bounds: bounds) == nil)
+
+        // Symmetric about the equator, across the date line, rotated 90 degrees.
+        let trio = [
+            ChartFix(lat: -0.01, lon: 179.99, point: CGPoint(x: 400, y: 200)),
+            ChartFix(lat: -0.01, lon: -179.99, point: CGPoint(x: 400, y: 400)),
+            ChartFix(lat: 0.02, lon: 180, point: CGPoint(x: 100, y: 300))
+        ]
+        let fit = ChartTransform(matches: trio, bounds: bounds)!
+        precondition(trio.allSatisfy { fit.residualMeters($0) < 0.001 })
+        let check = fit.marker(lat: 0, lon: 180, heading: 0)!
+        precondition(abs(check.center.x - 300) < 1e-6 && abs(check.center.y - 300) < 1e-6)
+        precondition(abs(check.nose.x - 299) < 1e-6)
+        precondition(ChartTransform(matches: [first, east], bounds: bounds) == nil)
+        precondition(ChartTransform(matches: [first, east, first], bounds: bounds) == nil)
+        var noisy = trio
+        noisy[2] = ChartFix(lat: 0.02, lon: 180, point: CGPoint(x: 106, y: 300))
+        let adjusted = ChartTransform(matches: noisy, bounds: bounds)!
+        precondition(abs(adjusted.project(lat: 0, lon: 180).x - 302) < 1e-6)
+        precondition(noisy.allSatisfy { adjusted.residualMeters($0) > 1 })
     }
 
     @MainActor static func main() async throws {

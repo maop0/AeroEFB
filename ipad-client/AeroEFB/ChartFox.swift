@@ -345,8 +345,8 @@ final class ChartFoxSession: ObservableObject {
     }
 }
 
-// Local east/north to PDF page space (y increases upwards). Two widely
-// separated fixes determine both the scale and the rotation of a chart.
+// Local east/north to PDF page space (y increases upwards). Keep the
+// two-point initializer for GeoPDF and previously saved calibrations.
 struct ChartFix: Codable {
     let lat, lon: Double
     let point: CGPoint
@@ -377,6 +377,41 @@ struct ChartTransform {
         self.bounds = bounds
         a = (x * d.x + y * d.y) / lengthSquared
         b = (y * d.x - x * d.y) / lengthSquared
+    }
+
+    // Least-squares similarity around the two centroids. A full affine fit
+    // would hide a bad tap by shearing the chart through all three points.
+    init?(matches: [ChartFix], bounds: CGRect) {
+        guard matches.count == 3, !bounds.isEmpty,
+              matches.allSatisfy({ $0.valid && bounds.contains($0.point) }) else { return nil }
+        let first = matches[0]
+        let lat = matches.reduce(0.0) { $0 + $1.lat } / 3
+        let delta = matches.reduce(0.0) { $0 + ($1.lon - first.lon).remainder(dividingBy: 360) }
+        let lon = (first.lon + delta / 3).remainder(dividingBy: 360)
+        let x = matches.reduce(0.0) { $0 + $1.point.x } / 3
+        let y = matches.reduce(0.0) { $0 + $1.point.y } / 3
+        let center = ChartFix(lat: lat, lon: lon, point: CGPoint(x: x, y: y))
+        var dot = 0.0, cross = 0.0, energy = 0.0
+        for (i, fix) in matches.enumerated() {
+            for other in matches.prefix(i) {
+                guard ChartTransform(other, fix, bounds: bounds) != nil else { return nil }
+            }
+            let d = center.offset(lat: fix.lat, lon: fix.lon)
+            let u = fix.point.x - x, v = fix.point.y - y
+            dot += u * d.x + v * d.y
+            cross += v * d.x - u * d.y
+            energy += d.x * d.x + d.y * d.y
+        }
+        guard energy > 0, hypot(dot, cross) > 0 else { return nil }
+        origin = center
+        self.bounds = bounds
+        a = dot / energy
+        b = cross / energy
+    }
+
+    func residualMeters(_ fix: ChartFix) -> Double {
+        let predicted = project(lat: fix.lat, lon: fix.lon)
+        return hypot(predicted.x - fix.point.x, predicted.y - fix.point.y) * 111195 / hypot(a, b)
     }
 
     func project(lat: Double, lon: Double) -> CGPoint {

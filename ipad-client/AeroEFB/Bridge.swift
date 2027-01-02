@@ -60,38 +60,23 @@ final class Bridge: ObservableObject {
         if let stored = Pairing.saved() { connect(stored) }
     }
 
-    struct RunwayEnd {
-        let name: String
+    struct ChartCenter: Decodable {
         let lat, lon: Double
     }
 
-    struct ChartLine {
-        let start, end: RunwayEnd
-        let runway: Bool
-    }
-
-    func chartLayout(at airport: String) async -> [ChartLine] {
+    func chartCenter(at airport: String) async -> ChartCenter? {
+        struct Airport: Decodable {
+            let icao, source: String
+            let center: ChartCenter
+        }
         guard let session, let pairing, status?.mode == "msfs",
               let code = ChartFoxSession.icao(airport),
-              let (data, response) = try? await session.data(for: pairing.request("airports/\(code)/layout")),
+              let (data, response) = try? await session.data(for: pairing.request("airports/\(code)")),
               (response as? HTTPURLResponse)?.statusCode == 200, session === self.session,
-              let layout = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              layout["source"] as? String == "MSFS", layout["icao"] as? String == code,
-              let features = layout["features"] as? [[String: Any]] else { return [] }
-        var lines = [ChartLine]()
-        for feature in features {
-            guard let properties = feature["properties"] as? [String: Any],
-                  let kind = properties["kind"] as? String, kind == "runway" || kind == "taxi",
-                  let geometry = feature["geometry"] as? [String: Any],
-                  let points = geometry["coordinates"] as? [[Double]], points.count == 2,
-                  points.allSatisfy({ $0.count == 2 && abs($0[0]) <= 180 && abs($0[1]) < 90 }) else { continue }
-            let names = (properties["name"] as? String ?? "").components(separatedBy: "/")
-            func endpoint(_ i: Int) -> RunwayEnd {
-                RunwayEnd(name: names.count == 2 ? names[i] : "", lat: points[i][1], lon: points[i][0])
-            }
-            lines.append(ChartLine(start: endpoint(0), end: endpoint(1), runway: kind == "runway"))
-        }
-        return lines
+              let result = try? JSONDecoder().decode(Airport.self, from: data),
+              result.source == "MSFS", result.icao == code,
+              abs(result.center.lat) < 90, abs(result.center.lon) <= 180 else { return nil }
+        return result.center
     }
 
     func disconnect() {
